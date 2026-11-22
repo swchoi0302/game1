@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>트리오 비트</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: late-night jazz club stage, warm and rhythmic
+   IDEA: a three-piece band on a lit stage; each lane is one player
+   PICTURE: full-screen stage with three glowing lanes and spotlight beams pulsing on the beat
+   COLOUR and TYPE: deep indigo stage, violet bass, red drum, gold piano; Black Han Sans + Gowun Dodum
+   LAYOUT: highway centred, HUD top, menu card centred and stacking on phones */
+:root{color-scheme:dark;--ink:#fff8ec;--bass:#8b7bff;--drum:#ff5d4a;--piano:#ffd166;--bg:#120c2a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;padding:14px 18px;pointer-events:none}
+.hud b{font:400 28px/1 "Black Han Sans",sans-serif;display:block}
+.hud small{font-size:13px;opacity:.8;display:block}
+.hud .r{text-align:right}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,6,24,.6);padding:16px;overflow-y:auto}
+.ov.hide{display:none}
+.card{background:linear-gradient(160deg,#2a1f55,#160f33);border:2px solid rgba(255,209,102,.4);border-radius:22px;padding:26px clamp(18px,5vw,36px);max-width:520px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.5)}
+h1{font:400 clamp(36px,9vw,50px)/1.05 "Black Han Sans",sans-serif;margin:0 0 6px;text-wrap:balance}
+h1 .b{color:var(--bass)}h1 .d{color:var(--drum)}h1 .p{color:var(--piano)}
+.card p{margin:6px 0}
+.lab{font-size:14px;opacity:.8;margin:16px 0 6px;text-align:left}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
+.opt{font:inherit;font-size:16px;color:var(--ink);background:rgba(255,255,255,.07);border:2px solid transparent;border-radius:12px;padding:10px 8px;min-height:48px;cursor:pointer;text-align:center;line-height:1.3}
+.opt small{display:block;opacity:.7;font-size:13px}
+.opt[aria-pressed=true]{border-color:var(--piano);background:rgba(255,209,102,.14)}
+.opt:focus-visible,.go:focus-visible{outline:3px solid var(--piano);outline-offset:2px}
+.row{display:flex;align-items:center;gap:10px}
+.row input{flex:1;accent-color:var(--piano);height:44px}
+.row output{width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px;font-size:14px}
+.keys div{border-radius:12px;padding:8px 4px;background:rgba(255,255,255,.06)}
+.keys b{display:block;font:400 18px/1.2 "Black Han Sans",sans-serif}
+.go{font:400 24px/1 "Black Han Sans",sans-serif;background:var(--drum);color:#fff;border:0;border-radius:14px;padding:14px 40px;min-height:54px;cursor:pointer;margin-top:18px;box-shadow:0 5px 0 #a8261a}
+.go:active{transform:translateY(3px);box-shadow:0 2px 0 #a8261a}
+.go.alt{background:rgba(255,255,255,.12);box-shadow:none;font-size:18px;padding:12px 24px}
+.rank{font:400 96px/1 "Black Han Sans",sans-serif;color:var(--piano);margin:6px 0}
+.stats{display:grid;grid-template-columns:1fr auto;gap:4px 16px;text-align:left;max-width:280px;margin:12px auto;font-variant-numeric:tabular-nums}
+.stats span:nth-child(even){text-align:right}
+#pauseBtn{position:fixed;top:64px;right:16px;font:inherit;font-size:15px;color:var(--ink);background:rgba(255,255,255,.12);border:0;border-radius:12px;padding:8px 14px;min-height:44px;display:none;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div><small>점수</small><b id="score">0</b></div>
+  <div class="r"><small id="songName"></small><b id="acc">100.0%</b></div>
+</div>
+<button id="pauseBtn">Ⅱ 일시정지</button>
+
+<div class="ov" id="menu"><div class="card">
+  <h1><span class="b">트리오</span> <span class="d">비</span><span class="p">트</span></h1>
+  <p>베이스·드럼·피아노 세 악기를 직접 연주하세요. 맞춘 노트만 소리가 나서 곡이 완성됩니다.</p>
+  <div class="lab">곡 선택</div>
+  <div class="opts" id="songOpts"></div>
+  <div class="lab">난이도</div>
+  <div class="opts" id="diffOpts">
+    <button class="opt" data-v="easy" aria-pressed="true">쉬움<small>정박 위주</small></button>
+    <button class="opt" data-v="hard" aria-pressed="false">어려움<small>모든 노트</small></button>
+  </div>
+  <div class="lab">노트 속도</div>
+  <div class="opts" id="speedOpts">
+    <button class="opt" data-v="350" aria-pressed="false">느림</button>
+    <button class="opt" data-v="500" aria-pressed="true">보통</button>
+    <button class="opt" data-v="700" aria-pressed="false">빠름</button>
+  </div>
+  <div class="lab">싱크 보정 (소리가 늦게 들리면 + 쪽으로)</div>
+  <div class="row"><input type="range" id="offset" min="-150" max="150" step="5" value="0"><output id="offOut">0ms</output></div>
+  <div class="keys">
+    <div style="color:var(--bass)"><b>베이스</b>S · J · ←</div>
+    <div style="color:var(--drum)"><b>드럼</b>D · K · ↓</div>
+    <div style="color:var(--piano)"><b>피아노</b>F · L · →</div>
+  </div>
+  <p style="font-size:14px;opacity:.75;margin-top:10px">휴대폰은 화면 왼쪽·가운데·오른쪽을 터치하세요.</p>
+  <button class="go" id="playBtn">공연 시작</button>
+</div></div>
+
+<div class="ov hide" id="result"><div class="card">
+  <h1 id="resTitle">공연 완료!</h1>
+  <div class="rank" id="rank">S</div>
+  <div class="stats" id="stats"></div>
+  <button class="go" id="againBtn">다시 연주</button>
+  <button class="go alt" id="menuBtn">곡 선택으로</button>
+</div></div>
+
+<div class="ov hide" id="pause"><div class="card">
+  <h1>일시정지</h1>
+  <button class="go" id="resumeBtn">계속하기</button>
+  <button class="go alt" id="quitBtn">그만두기</button>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('c'),ctx=cv.getContext('2d');
+let W=0,H=0;
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',resize);resize();
+
+const LANES=[{name:'베이스',col:'#8b7bff'},{name:'드럼',col:'#ff5d4a'},{name:'피아노',col:'#ffd166'}];
+const MEL={a:60,b:62,c:64,d:67,e:69,f:72,g:74,h:76};
+
+// ---- songs ----
+const SONGS=[
+ {id:'sunset',title:'노을 산책',sub:'104 BPM · 차분한 팝',bpm:104,
+  chords:'C Am F G C Am F G F G C Am F G C C',
+  drum:i=>i<4?'k.......s.......':i<8?'k.....k.s.......':i<15?'k...s...k.k.s...':'k...............',
+  bass:i=>i<8?'x.....x.x.......':i<15?'x..x..x.x...x...':'x...............',
+  mel:['c...d...e...d...','c.......a...b...','c...a...c...d...','b.......d.......','e...f...e...d...','e.d.c...a.......','c...d...e...f...','g.......d.......',
+       'f...e...f...g...','e...d...b...d...','e.f.e.d.c...e...','f...e...d.c.a...','c...d...f...e...','d...e...g...f...','e...d...c...b...','c...............']},
+ {id:'neon',title:'네온 질주',sub:'132 BPM · 신나는 록',bpm:132,
+  chords:'Am F C G Am F C G Am F C G Am F C Am',
+  drum:i=>i===7?'k...s...k.s.s.ss':i===15?'k...............':i<4?'k...s...k...s...':'k.k.s...k..ks...',
+  bass:i=>i===15?'x...............':i<8?'x.x...x.x.x...x.':'x.xx..x.x.xx..x.',
+  mel:['e...e.d.c...a...','c...c.d.e.......','e...f.e.d...c...','d.......b...d...','e.e.f.e.d.c.a...','c.d.e...f...e...','e.d.c.d.e...g...','f...e...d...b...',
+       'h...g...e...f...','e...c...d...e...','g.f.e.f.g...e...','f...d...e...d...','e.e.e.f.g.f.e...','f.e.d.e.f...g...','h.g.f.e.d.e.f...','e...............']}
+];
+const ROOT={C:36,Am:33,F:29,G:31};
+const PAD={C:[60,64,67],Am:[57,60,64],F:[53,57,60],G:[55,59,62]};
+const mf=m=>440*Math.pow(2,(m-69)/12);
+
+function buildChart(song,diff){
+  const step=60/song.bpm/4,notes=[],chords=song.chords.split(' ');
+  chords.forEach((ch,bar)=>{
+    const d=song.drum(bar),b=song.bass(bar),m=song.mel[bar];
+    for(let s=0;s<16;s++){
+      const t=(bar*16+s)*step;
+      const ok=k=>diff==='hard'||s%k===0;
+      if(b[s]==='x'&&ok(8))notes.push({t,lane:0,pitch:ROOT[ch]+(s===6?7:s===12?12:0)});
+      if(d[s]!=='.'&&ok(4))notes.push({t,lane:1,kind:d[s]});
+      if(m[s]!=='.'&&ok(4))notes.push({t,lane:2,pitch:MEL[m[s]]});
+    }
+  });
+  notes.sort((a,b)=>a.t-b.t);
+  return {notes,chords,step,len:chords.length*16*step};
+}
+
+// ---- audio ----
+let ac=null,master,noise;
+function initAudio(){
+  if(ac)return;
+  ac=new (window.AudioContext||window.webkitAudioContext)();
+  const comp=ac.createDynamicsCompressor();comp.connect(ac.destination);
+  master=ac.createGain();master.gain.value=.8;master.connect(comp);
+  noise=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const ch=noise.getChannelData(0);for(let i=0;i<ch.length;i++)ch[i]=Math.random()*2-1;
+}
+function env(g,t,a,peak,dec){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+dec)}
+function kick(t){const o=ac.createOscillator(),g=ac.createGain();o.frequency.setValueAtTime(150,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);env(g,t,.003,1,.32);o.connect(g).connect(master);o.start(t);o.stop(t+.35)}
+function noiseHit(t,freq,peak,dec){const s=ac.createBufferSource();s.buffer=noise;const f=ac.createBiquadFilter();f.type='highpass';f.frequency.value=freq;const g=ac.createGain();env(g,t,.002,peak,dec);s.connect(f).connect(g).connect(master);s.start(t);s.stop(t+dec+.02)}
+function snare(t){noiseHit(t,1400,.55,.18);const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=190;env(g,t,.002,.35,.1);o.connect(g).connect(master);o.start(t);o.stop(t+.12)}
+function hat(t){noiseHit(t,7500,.12,.05)}
+function bass(t,m){const o=ac.createOscillator(),f=ac.createBiquadFilter(),g=ac.createGain();o.type='sawtooth';o.frequency.value=mf(m);f.type='lowpass';f.frequency.setValueAtTime(900,t);f.frequency.exponentialRampToValueAtTime(180,t+.3);env(g,t,.005,.55,.42);o.connect(f).connect(g).connect(master);o.start(t);o.stop(t+.45)}
+function piano(t,m){for(const[mul,type,pk]of[[1,'triangle',.32],[2,'sine',.1],[3,'sine',.04]]){const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=mf(m)*mul;env(g,t,.004,pk,.9);o.connect(g).connect(master);o.start(t);o.stop(t+.95)}}
+function pad(t,ch,dur){for(const m of PAD[ch]){const o=ac.createOscillator(),g=ac.createGain();o.type='triangle';o.frequency.value=mf(m);g.gain.setValueAtTime(0.0001,t);g.gain.linearRampToValueAtTime(.035,t+.15);g.gain.setValueAtTime(.035,t+dur-.2);g.gain.linearRampToValueAtTime(0.0001,t+dur);o.connect(g).connect(master);o.start(t);o.stop(t+dur+.05)}}
+function click(t,hi){const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=hi?1500:1000;env(g,t,.002,.25,.06);o.connect(g).connect(master);o.start(t);o.stop(t+.08)}
+function playNote(n,t){if(n.lane===0)bass(t,n.pitch);else if(n.lane===1){n.kind==='s'?snare(t):kick(t)}else piano(t,n.pitch)}
+
+// ---- options ----
+const opt={song:0,diff:'easy',speed:500,offset:0};
+try{Object.assign(opt,JSON.parse(localStorage.getItem('trioOpt')||'{}'))}catch(e){}
+let bests={};try{bests=JSON.parse(localStorage.getItem('trioBest')||'{}')}catch(e){}
+function save(){try{localStorage.setItem('trioOpt',JSON.stringify(opt));localStorage.setItem('trioBest',JSON.stringify(bests))}catch(e){}}
+function renderSongs(){
+  $('songOpts').innerHTML=SONGS.map((s,i)=>{const b=bests[s.id+'-'+opt.diff];return `<button class="opt" data-v="${i}" aria-pressed="${i===opt.song}">${s.title}<small>${s.sub}</small><small>${b?'최고 '+b.score+' · '+b.rank:'기록 없음'}</small></button>`}).join('');
+}
+function bindOpts(id,key,num){
+  $(id).addEventListener('click',e=>{const b=e.target.closest('.opt');if(!b)return;opt[key]=num?+b.dataset.v:b.dataset.v;sync();save()});
+}
+function sync(){
+  renderSongs();
+  for(const[id,key]of[['diffOpts','diff'],['speedOpts','speed']])for(const b of $(id).querySelectorAll('.opt'))b.setAttribute('aria-pressed',String(b.dataset.v==String(opt[key])));
+  $('offset').value=opt.offset;$('offOut').textContent=(opt.offset>0?'+':'')+opt.offset+'ms';
+}
+bindOpts('songOpts','song',true);bindOpts('diffOpts','diff');bindOpts('speedOpts','speed',true);
+$('offset').addEventListener('input',e=>{opt.offset=+e.target.value;sync();save()});
+sync();
+
+// ---- game state ----
+let state='menu',chart,song,t0=0,ni=0,bi=0,backing=[],score=0,combo=0,maxCombo=0,cnt,judged=0,judgeText=null;
+const press=[0,0,0],flash=[0,0,0],rings=[];
+const WIN={perfect:.045,great:.09,good:.135};
+const now=()=>ac?ac.currentTime-t0-opt.offset/1000:0;
+
+function start(){
+  initAudio();ac.resume();
+  song=SONGS[opt.song];chart=buildChart(song,opt.diff);
+  for(const n of chart.notes)n.done=false;
+  score=0;combo=0;maxCombo=0;judged=0;cnt={perfect:0,great:0,good:0,miss:0};judgeText=null;rings.length=0;ni=0;
+  const beat=60/song.bpm;
+  t0=ac.currentTime+.3+beat*4;
+  backing=[];
+  for(let i=0;i<4;i++)backing.push({t:-beat*(4-i),f:t=>click(t,i===0)});
+  chart.chords.forEach((ch,bar)=>{const bt=bar*16*chart.step;backing.push({t:bt,f:t=>pad(t,ch,16*chart.step)});
+    for(let s=0;s<16;s+=2)backing.push({t:bt+s*chart.step,f:t=>hat(t)})});
+  backing.sort((a,b)=>a.t-b.t);bi=0;
+  $('songName').textContent=song.title+' · '+(opt.diff==='hard'?'어려움':'쉬움');
+  for(const id of['menu','result','pause'])$(id).classList.add('hide');
+  $('pauseBtn').style.display='block';
+  state='play';
+}
+function schedule(){
+  const t=ac.currentTime-t0;
+  while(bi<backing.length&&backing[bi].t<t+.15){const e=backing[bi++];e.f(Math.max(ac.currentTime,t0+e.t))}
+}
+function judge(kind,lane){
+  cnt[kind]++;judged++;
+  if(kind==='miss'){combo=0}else{combo++;maxCombo=Math.max(maxCombo,combo);score+={perfect:300,great:200,good:100}[kind]+Math.min(combo,100)*2}
+  judgeText={kind,life:1,lane};
+}
+function hit(lane){
+  if(state!=='play')return;
+  press[lane]=1;flash[lane]=1;
+  const t=now();let best=null;
+  for(let i=ni;i<chart.notes.length;i++){const n=chart.notes[i];if(n.t-t>WIN.good)break;if(n.done||n.lane!==lane)continue;
+    if(Math.abs(n.t-t)<=WIN.good){best=n;break}}
+  if(best){
+    best.done=true;const d=Math.abs(best.t-t);
+    const k=d<=WIN.perfect?'perfect':d<=WIN.great?'great':'good';
+    judge(k,lane);playNote(best,ac.currentTime);rings.push({lane,life:1,k});
+  }else{
+    // too early (within 0.3s before a note) = that note is missed, so mashing doesn't pay
+    for(let i=ni;i<chart.notes.length;i++){const n=chart.notes[i];if(n.t-t>.3)break;
+      if(!n.done&&n.lane===lane){n.done=true;judge('miss',lane);break}}
+    // free play sound
+    playNote(lane===0?{lane,pitch:ROOT[chart.chords[Math.max(0,Math.floor(t/(16*chart.step)))]||'C']||36}:lane===1?{lane,kind:'k'}:{lane,pitch:60},ac.currentTime);
+  }
+}
+function release(lane){press[lane]=0}
+
+const KEYMAP={s:0,j:0,ArrowLeft:0,d:1,k:1,ArrowDown:1,f:2,l:2,ArrowRight:2};
+addEventListener('keydown',e=>{
+  const k=e.key.length===1?e.key.toLowerCase():e.key;
+  if(k in KEYMAP){e.preventDefault();if(!e.repeat)hit(KEYMAP[k])}
+  if(k==='Escape'||k==='p')togglePause();
+});
+addEventListener('keyup',e=>{const k=e.key.length===1?e.key.toLowerCase():e.key;if(k in KEYMAP)release(KEYMAP[k])});
+const ptrLane={};
+cv.addEventListener('pointerdown',e=>{const l=Math.min(2,Math.floor(e.clientX/(W/3)));ptrLane[e.pointerId]=l;hit(l)});
+for(const ev of['pointerup','pointercancel'])cv.addEventListener(ev,e=>{if(e.pointerId in ptrLane){release(ptrLane[e.pointerId]);delete ptrLane[e.pointerId]}});
+
+function togglePause(){
+  if(state==='play'){state='pause';ac.suspend();$('pause').classList.remove('hide')}
+  else if(state==='pause'){$('pause').classList.add('hide');ac.resume();state='play'}
+}
+addEventListener('blur',()=>{if(state==='play')togglePause()});
+$('pauseBtn').onclick=togglePause;$('resumeBtn').onclick=togglePause;
+$('quitBtn').onclick=()=>{ac.resume();state='menu';$('pause').classList.add('hide');$('pauseBtn').style.display='none';backing=[];sync();$('menu').classList.remove('hide')};
+$('playBtn').onclick=start;$('againBtn').onclick=start;
+$('menuBtn').onclick=()=>{$('result').classList.add('hide');sync();$('menu').classList.remove('hide')};
+
+const accuracy=()=>judged?(cnt.perfect*100+cnt.great*70+cnt.good*40)/(judged*100)*100:100;
+function finish(){
+  state='result';$('pauseBtn').style.display='none';
+  const total=chart.notes.length,a=accuracy();
+  const rank=cnt.miss===0&&cnt.good===0&&cnt.great===0?'SS':a>=95?'S':a>=85?'A':a>=70?'B':a>=50?'C':'D';
+  const key=song.id+'-'+opt.diff,prev=bests[key];let nb=false;
+  if(!prev||score>prev.score){bests[key]={score,rank};nb=true;save()}
+  $('resTitle').textContent=nb&&prev?'신기록!':cnt.miss===0?'풀 콤보!':'공연 완료!';
+  $('rank').textContent=rank;
+  const rows=[['점수',score],['정확도',a.toFixed(1)+'%'],['최대 콤보',maxCombo+' / '+total],['PERFECT',cnt.perfect],['GREAT',cnt.great],['GOOD',cnt.good],['MISS',cnt.miss]];
+  $('stats').innerHTML=rows.map(r=>`<span>${r[0]}</span><span>${r[1]}</span>`).join('');
+  $('result').classList.remove('hide');
+}
+
+// ---- render ----
+const JCOL={perfect:'#7fffd4',great:'#ffd166',good:'#8bc3ff',miss:'#ff6b6b'};
+const JTXT={perfect:'PERFECT',great:'GREAT',good:'GOOD',miss:'MISS'};
+function rr(x,y,w,h,r){ctx.beginPath();ctx.roundRect?ctx.roundRect(x,y,w,h,r):ctx.rect(x,y,w,h)}
+let lastF=performance.now();
+function frame(f){
+  const dt=Math.min(.05,(f-lastF)/1000);lastF=f;
+  if(state==='play'){schedule();
+    const t=now();
+    while(ni<chart.notes.length&&(chart.notes[ni].done||t-chart.notes[ni].t>WIN.good)){const n=chart.notes[ni];if(!n.done){n.done=true;judge('miss',n.lane)}ni++}
+    if(t>chart.len+1.5)finish();
+  }
+  const t=state==='menu'?f/1000:now();
+  const beat=song?60/song.bpm:.6,phase=((t/beat)%1+1)%1,pulse=state==='play'&&t>0?Math.pow(1-phase,3):0;
+  // background stage
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#120c2a');g.addColorStop(1,'#2a1846');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(let i=0;i<3;i++){const x=W*(.2+i*.3);const bg=ctx.createLinearGradient(x,0,x,H);bg.addColorStop(0,LANES[i].col+'55');bg.addColorStop(1,LANES[i].col+'00');
+    ctx.globalAlpha=.25+pulse*.35+flash[i]*.3;ctx.fillStyle=bg;ctx.beginPath();ctx.moveTo(x-20,0);ctx.lineTo(x+20,0);ctx.lineTo(x+W*.18,H);ctx.lineTo(x-W*.18,H);ctx.fill()}
+  ctx.globalAlpha=1;
+  const hw=Math.min(W*.92,450),lw=hw/3,x0=(W-hw)/2,hitY=H-Math.max(110,H*.16);
+  // lanes
+  for(let i=0;i<3;i++){const x=x0+i*lw;
+    ctx.fillStyle=`rgba(255,255,255,${.04+press[i]*.08})`;ctx.fillRect(x+3,0,lw-6,H);
+    if(press[i]){const pg=ctx.createLinearGradient(0,hitY,0,hitY-260);pg.addColorStop(0,LANES[i].col+'66');pg.addColorStop(1,LANES[i].col+'00');ctx.fillStyle=pg;ctx.fillRect(x+3,hitY-260,lw-6,260)}
+  }
+  ctx.strokeStyle='rgba(255,255,255,.12)';ctx.lineWidth=1;
+  for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(x0+i*lw,0);ctx.lineTo(x0+i*lw,H);ctx.stroke()}
+  // beat lines
+  if(state!=='menu'&&chart){ctx.strokeStyle='rgba(255,255,255,.08)';
+    const bt=beat*4,first=Math.floor(t/bt);for(let k=first;k<first+12;k++){const y=hitY-(k*bt-t)*opt.speed;if(y<0)break;if(y>H)continue;ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x0+hw,y);ctx.stroke()}}
+  // receptors
+  for(let i=0;i<3;i++){const cx=x0+i*lw+lw/2,c=LANES[i].col;
+    ctx.lineWidth=4;ctx.strokeStyle=c;ctx.globalAlpha=.55+flash[i]*.45;rr(x0+i*lw+8,hitY-12,lw-16,24,12);ctx.stroke();
+    ctx.globalAlpha=1;ctx.fillStyle=c;ctx.font='400 18px "Black Han Sans",sans-serif';ctx.textAlign='center';ctx.fillText(LANES[i].name,cx,hitY+46);
+    flash[i]=Math.max(0,flash[i]-dt*5)}
+  // notes
+  if(chart&&state!=='menu'){
+    for(let i=ni;i<chart.notes.length;i++){const n=chart.notes[i];const y=hitY-(n.t-t)*opt.speed;if(y<-30)break;if(n.done)continue;
+      const x=x0+n.lane*lw+10,c=LANES[n.lane].col;
+      ctx.shadowColor=c;ctx.shadowBlur=14;ctx.fillStyle=c;rr(x,y-10,lw-20,20,10);ctx.fill();ctx.shadowBlur=0;
+      ctx.fillStyle='rgba(255,255,255,.55)';rr(x+6,y-7,lw-32,5,3);ctx.fill();
+      if(n.lane===1&&n.kind==='s'){ctx.fillStyle='rgba(20,10,40,.6)';ctx.beginPath();ctx.arc(x+(lw-20)/2,y,4,0,7);ctx.fill()}
+    }
+  }
+  // rings
+  for(const r of rings){const cx=x0+r.lane*lw+lw/2;ctx.globalAlpha=r.life;ctx.strokeStyle=JCOL[r.k];ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(cx,hitY,(1-r.life)*lw*.7+lw*.3,(1-r.life)*30+12,0,0,7);ctx.stroke();r.life-=dt*3}
+  for(let i=rings.length-1;i>=0;i--)if(rings[i].life<=0)rings.splice(i,1);
+  ctx.globalAlpha=1;
+  // judge + combo
+  if(state==='play'||state==='pause'){
+    if(t<0){ctx.fillStyle='#fff8ec';ctx.font='400 72px "Black Han Sans",sans-serif';ctx.textAlign='center';ctx.fillText(Math.min(4,Math.ceil(-t/beat)),W/2,H*.42)}
+    if(judgeText&&judgeText.life>0){const k=1+judgeText.life*.15;ctx.save();ctx.translate(W/2,H*.5);ctx.scale(k,k);ctx.globalAlpha=Math.min(1,judgeText.life*2);
+      ctx.fillStyle=JCOL[judgeText.kind];ctx.font='400 34px "Black Han Sans",sans-serif';ctx.textAlign='center';ctx.fillText(JTXT[judgeText.kind],0,0);ctx.restore();judgeText.life-=dt*1.6}
+    if(combo>=3){ctx.globalAlpha=1;ctx.fillStyle='#fff8ec';ctx.font=`400 ${48+pulse*6}px "Black Han Sans",sans-serif`;ctx.textAlign='center';ctx.fillText(combo,W/2,H*.36);
+      ctx.font='14px "Gowun Dodum",sans-serif';ctx.fillText('콤보',W/2,H*.36+22)}
+    // progress
+    if(chart){ctx.fillStyle='rgba(255,255,255,.12)';ctx.fillRect(x0,H-6,hw,3);ctx.fillStyle='#ffd166';ctx.fillRect(x0,H-6,hw*Math.max(0,Math.min(1,t/chart.len)),3)}
+  }
+  ctx.globalAlpha=1;
+  $('score').textContent=score;$('acc').textContent=accuracy().toFixed(1)+'%';
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

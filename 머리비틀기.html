@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>머리 비틀기</title>
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: cheeky, playful, a friend teasing you
+   IDEA: a sticky-note puzzle book where the page itself is part of the trick
+   PICTURE: each level is a small stage scene with draggable, tappable things
+   COLOUR and TYPE: sunny yellow ground, white cards, navy ink, tomato for wrong, green for right; Jua + Gowun Dodum
+   LAYOUT: top bar, question card, square-ish stage, all in one 460px column */
+:root{color-scheme:light;--bg:#ffd84d;--card:#fff;--ink:#1d2340;--muted:#6b7090;--bad:#ff5a4e;--ok:#21b36b;--line:#eadfb8}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;overflow-x:clip;-webkit-user-select:none;user-select:none}
+.wrap{max-width:480px;margin:0 auto;padding:14px 14px 30px}
+.bar{display:flex;align-items:center;gap:10px}
+.bar h1{font:400 26px/1 "Jua",sans-serif;margin:0;flex:1;text-align:center}
+.ib{font:400 16px/1 "Jua",sans-serif;background:var(--card);color:var(--ink);border:0;border-radius:14px;min-height:44px;min-width:44px;padding:0 14px;cursor:pointer;box-shadow:0 3px 0 rgba(29,35,64,.25)}
+.ib:focus-visible,.btn:focus-visible,.tile:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.qwrap{position:relative;margin:14px 0 12px}
+.qcard{position:relative;z-index:2;background:var(--card);border-radius:18px;padding:16px 18px;font:400 clamp(21px,5.5vw,25px)/1.35 "Jua",sans-serif;text-align:center;box-shadow:0 4px 0 rgba(29,35,64,.18);touch-action:none}
+.qcard .w{color:#e0412f;cursor:pointer}
+.secret{position:absolute;inset:0;display:grid;place-items:center;z-index:1;font-size:44px;cursor:pointer}
+.stage{position:relative;width:100%;aspect-ratio:9/10;background:var(--card);border-radius:22px;overflow:hidden;box-shadow:0 5px 0 rgba(29,35,64,.2);touch-action:none}
+.obj.btn{display:grid}
+.obj{position:absolute;transform:translate(-50%,-50%);line-height:1;text-align:center;touch-action:none;cursor:pointer;transition:filter .2s}
+.drg{cursor:grab}.drg:active{cursor:grabbing}
+.btn{display:inline-grid;place-items:center;white-space:nowrap;font:400 22px/1 "Jua",sans-serif;background:var(--ink);color:#fff;border:0;border-radius:14px;min-height:52px;min-width:64px;padding:0 18px;cursor:pointer;box-shadow:0 4px 0 #000}
+.btn:active{transform:translateY(2px);box-shadow:0 2px 0 #000}
+.obj.btn:active{transform:translate(-50%,-48%)}
+.shake{animation:shake .35s}
+@keyframes shake{20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);background:var(--bad);color:#fff;font:400 18px/1.3 "Jua",sans-serif;padding:8px 16px;border-radius:12px;z-index:90;pointer-events:none;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}
+.toast.info{background:var(--ink)}
+.win{position:absolute;inset:0;background:rgba(255,255,255,.94);display:grid;place-items:center;text-align:center;z-index:95;padding:20px}
+.win h2{font:400 46px/1 "Jua",sans-serif;color:var(--ok);margin:0 0 10px}
+.win p{margin:0 0 18px;font-size:17px}
+.hint{margin-top:12px;background:rgba(255,255,255,.7);border-radius:14px;padding:10px 14px;font-size:16px;display:none}
+.levels{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+.tile{font:400 22px/1 "Jua",sans-serif;aspect-ratio:1;border:0;border-radius:16px;background:var(--card);color:var(--ink);cursor:pointer;box-shadow:0 4px 0 rgba(29,35,64,.2);position:relative}
+.tile.done{background:var(--ink);color:#fff}
+.tile.done::after{content:"✓";position:absolute;right:8px;bottom:6px;font-size:14px;color:var(--bg)}
+.tile:disabled{opacity:.45;cursor:default}
+.intro{background:var(--card);border-radius:22px;padding:20px;margin-top:14px;box-shadow:0 5px 0 rgba(29,35,64,.2)}
+.intro h2{font:400 34px/1.1 "Jua",sans-serif;margin:0 0 6px}
+.intro p{margin:0;color:var(--muted)}
+.hide{display:none!important}
+.drop{position:absolute;font-size:20px;animation:fall .7s linear infinite}
+@keyframes fall{from{transform:translateY(0)}to{transform:translateY(200px);opacity:0}}
+.conf{position:absolute;width:10px;height:14px;border-radius:2px;animation:conf 1.6s ease-out forwards;z-index:80}
+@keyframes conf{to{transform:translate(var(--dx),var(--dy)) rotate(720deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){.shake,.drop,.conf{animation:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div id="home">
+    <div class="bar"><h1>머리 비틀기</h1></div>
+    <div class="intro">
+      <h2>평범하게 풀면 안 풀려요</h2>
+      <p>50개의 함정 퍼즐. 물건을 끌어서 옮기고, 숨은 걸 찾고, 문제 글자까지 의심해 보세요. 막히면 힌트를 눌러도 됩니다.</p>
+      <div class="levels" id="levels"></div>
+      <p style="margin-top:14px;font-size:14px" id="prog"></p>
+    </div>
+  </div>
+  <div id="play" class="hide">
+    <div class="bar"><button class="ib" id="backBtn" aria-label="레벨 목록">◀ 목록</button><h1 id="lvTitle">레벨 1</h1><button class="ib" id="hintBtn">힌트</button></div>
+    <div class="qwrap" id="qwrap"><div class="qcard" id="qcard"></div></div>
+    <div class="stage" id="stage"></div>
+    <div class="hint" id="hint"></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+let stage=$('stage');
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let cleared=new Set(store.get('btCleared',[])),cur=0,done=false,cleanups=[];
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+// ---------- helpers ----------
+function put(e,x,y){e.style.left=x+'%';e.style.top=y+'%';e.dataset.x=x;e.dataset.y=y}
+function pos(e){return{x:+e.dataset.x,y:+e.dataset.y}}
+function o(html,x,y,size,extra){const e=document.createElement('div');e.className='obj';e.innerHTML=html;put(e,x,y);if(size)e.style.fontSize=size+'px';if(extra)Object.assign(e.style,extra);stage.appendChild(e);return e}
+function b(label,x,y,extra){const e=o(label,x,y,0,extra);e.classList.add('btn');e.setAttribute('role','button');e.tabIndex=0;return e}
+function tap(e,fn){e.addEventListener(e.classList.contains('drg')?'tap':'click',fn);e.addEventListener('keydown',k=>{if(k.key==='Enter'||k.key===' '){k.preventDefault();fn()}})}
+function drag(e,opt={}){
+  e.classList.add('drg');
+  e.addEventListener('pointerdown',ev=>{
+    if(done)return;ev.preventDefault();
+    const r=stage.getBoundingClientRect(),er=e.getBoundingClientRect(),ox=ev.clientX-(er.left+er.width/2),oy=ev.clientY-(er.top+er.height/2),sx=ev.clientX,sy=ev.clientY;let moved=false;
+    e.setPointerCapture(ev.pointerId);const z=e.style.zIndex;e.style.zIndex=60;
+    const mv=m=>{if(!moved&&Math.hypot(m.clientX-sx,m.clientY-sy)>6)moved=true;if(!moved)return;
+      const x=clamp((m.clientX-ox-r.left)/r.width*100,0,100),y=clamp((m.clientY-oy-r.top)/r.height*100,0,100);put(e,x,y);opt.move&&opt.move(x,y)};
+    const up=()=>{e.removeEventListener('pointermove',mv);e.removeEventListener('pointerup',up);e.removeEventListener('pointercancel',up);e.style.zIndex=opt.keepZ?60:z;
+      if(moved)opt.drop&&opt.drop(pos(e));else e.dispatchEvent(new CustomEvent('tap'))};
+    e.addEventListener('pointermove',mv);e.addEventListener('pointerup',up);e.addEventListener('pointercancel',up);
+  });
+  return e;
+}
+function hit(a,b,pad=0){const A=a.getBoundingClientRect(),B=b.getBoundingClientRect();return A.left<B.right+pad&&A.right>B.left-pad&&A.top<B.bottom+pad&&A.bottom>B.top-pad}
+let toastT;
+function toast(msg,info){stage.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast'+(info?' info':'');t.textContent=msg;stage.appendChild(t);clearTimeout(toastT);toastT=setTimeout(()=>t.remove(),1600)}
+function fail(msg){if(done)return;toast(msg||'땡!');stage.classList.remove('shake');void stage.offsetWidth;stage.classList.add('shake')}
+function win(){
+  if(done)return;done=true;cleared.add(cur);store.set('btCleared',[...cleared]);
+  const L=LEVELS[cur];confetti();
+  setTimeout(()=>{const w=document.createElement('div');w.className='win';const last=cur===LEVELS.length-1;
+    w.innerHTML=`<div><h2>${last?'완전 정복!':'정답!'}</h2><p>${L.why}</p><button class="btn" id="nextBtn">${last?'레벨 목록으로':'다음 레벨 ▶'}</button></div>`;stage.appendChild(w);
+    $('nextBtn').onclick=()=>last?goHome():load(cur+1);$('nextBtn').focus()},650);
+}
+function confetti(){const cols=['#ff5a4e','#21b36b','#3d8bff','#ffd84d','#b07cff'];for(let i=0;i<40;i++){const c=document.createElement('div');c.className='conf';c.style.left='50%';c.style.top='45%';c.style.background=cols[i%5];
+  c.style.setProperty('--dx',(Math.random()*360-180)+'px');c.style.setProperty('--dy',(Math.random()*-260+60)+'px');stage.appendChild(c);setTimeout(()=>c.remove(),1700)}}
+const later=(fn,ms)=>{const t=setTimeout(fn,ms);cleanups.push(()=>clearTimeout(t))};
+
+// ---------- levels ----------
+const LEVELS=[
+{q:'사과는 모두 몇 개일까요?',hint:'잎사귀를 살짝 치워 보세요.',why:'잎 뒤에 하나가 숨어 있었어요. 모두 4개!',
+ run(){[[28,40],[48,30],[38,56]].forEach(([x,y])=>o('🍎',x,y,56));o('🍎',70,50,40);drag(o('<svg viewBox="0 0 100 70" width="130"><path d="M4,62C10,20 50,2 96,6C92,50 56,72 4,62Z" fill="#3fae4f" stroke="#1f6e2c" stroke-width="4"/><path d="M10,58C40,40 64,24 88,12" stroke="#1f6e2c" stroke-width="3" fill="none"/></svg>',70,50,0,{zIndex:5}));
+  [3,4,5,6].forEach((n,i)=>tap(b(n,17+i*22,86),()=>n===4?win():fail('다시 세어 보세요!')))}},
+{q:'빨간색 버튼을 누르세요',hint:'글자 말고 버튼 색을 보세요.',why:'글자는 "초록"이지만 버튼 색은 빨강이었죠.',
+ run(){[['빨강','#3d8bff'],['파랑','#21b36b'],['초록','#ff5a4e'],['노랑','#8a5cf6']].forEach(([t,c],i)=>{const e=b(t,i%2?70:30,i<2?35:65,{background:c,minWidth:'120px',minHeight:'80px',fontSize:'26px'});tap(e,()=>c==='#ff5a4e'?win():fail('글자에 속았네요!'))})}},
+{q:'불을 꺼 주세요',hint:'스위치가 고장 났어요. 전구를 직접 어떻게 해 볼까요?',why:'전구를 빼 버리면 불은 꺼지죠.',
+ run(){stage.style.background='#fff6c9';o('',50,6,0,{width:'4px',height:'60px',background:'#555'});const sock=o('',50,22,0,{width:'34px',height:'24px',background:'#777',borderRadius:'6px'});
+  const bulb=o('💡',50,33,80,{filter:'drop-shadow(0 0 30px #ffd84d)'});const sw=o('🔘',85,60,44);o('스위치',85,70,14);
+  tap(sw,()=>toast('딸깍… 그래도 켜져 있어요',true));
+  drag(bulb,{drop:p=>{if(Math.hypot(p.x-50,p.y-33)>18){bulb.style.filter='grayscale(1)';stage.style.background='#2a2a3a';win()}else put(bulb,50,33)}})}},
+{q:'고양이를 깨워 주세요',hint:'고양이가 좋아하는 냄새가 있죠.',why:'생선 냄새엔 못 참죠!',
+ run(){const cat=o('🐈',50,55,110);const z=o('Zzz',66,40,26,{color:'#6b7090',fontFamily:'Jua'});tap(cat,()=>toast('꿈쩍도 안 해요',true));
+  tap(o('⏰',18,20,52),()=>toast('오히려 더 깊이 잠들었어요',true));
+  const fish=drag(o('🐟',82,84,54),{drop:()=>{if(hit(fish,cat,-10)){z.remove();fish.remove();cat.textContent='😺';win()}}})}},
+{q:'1부터 5까지 순서대로 누르세요',hint:'4는 어딘가에 깔려 있어요. 버튼을 움직여 보세요.',why:'4는 3 아래에 숨어 있었어요.',
+ run(){let next=1;const spots={1:[25,30],2:[75,30],3:[50,55],5:[50,82]};const mk=(n,x,y)=>{const e=drag(b(n,x,y,{minWidth:'76px',minHeight:'76px',fontSize:'30px'}));tap(e,()=>{if(n===next){e.style.background='#21b36b';next++;if(next===6)win()}else{fail(n===5&&next===4?'4는 어디 있죠?':'순서가 틀렸어요!');next=1;stage.querySelectorAll('.btn').forEach(x=>x.style.background='')}});return e};
+  mk(4,50,55);for(const n of[1,2,3,5])mk(n,...spots[n])}},
+{q:'솜 1kg과 쇠 1kg 중 더 무거운 것을 누르세요',hint:'둘 다 1kg이에요. 공정하게 판단해 줄 물건이 있죠.',why:'1kg은 1kg! 저울이 똑같다고 말해 줬어요.',
+ run(){const sc=o('⚖️',50,40,130);tap(sc,win);
+  tap(b('☁️ 솜 1kg',25,80,{minWidth:'130px'}),()=>fail('정말 그럴까요?'));tap(b('⚙️ 쇠 1kg',75,80,{minWidth:'130px'}),()=>fail('정말 그럴까요?'))}},
+{q:'공을 바구니에 넣으세요',hint:'바구니 모양을 잘 보세요. 뒤집혀 있지 않나요?',why:'바구니를 바로 세우니 쏙 들어가네요.',
+ run(){let up=false;const bk=o('🧺',50,26,110,{transform:'translate(-50%,-50%) rotate(180deg)',transition:'transform .3s'});
+  tap(bk,()=>{up=!up;bk.style.transform=`translate(-50%,-50%) rotate(${up?0:180}deg)`});
+  const ball=drag(o('⚽',50,82,64),{drop:()=>{if(hit(ball,bk,-10)){if(up){put(ball,50,24);ball.style.fontSize='44px';win()}else{toast('통! 튕겨 나왔어요',true);put(ball,50,82)}}}})}},
+{q:'삼각형은 모두 몇 개일까요?',hint:'작은 것, 두 개가 합쳐진 것, 전체 큰 것까지.',why:'작은 것 3개 + 두 칸짜리 2개 + 큰 것 1개 = 6개',
+ run(){o('<svg viewBox="0 0 200 180" width="250"><polygon points="100,10 10,170 190,170" fill="#fff6c9" stroke="#1d2340" stroke-width="5" stroke-linejoin="round"/><path d="M100,10L70,170M100,10L130,170" stroke="#1d2340" stroke-width="5"/></svg>',50,40);
+  [3,4,5,6].forEach((n,i)=>tap(b(n,17+i*22,86),()=>n===6?win():fail('더 있어요!')))}},
+{q:'문을 열고 나가세요',hint:'열쇠는 보통 현관 매트 밑에 두죠.',why:'매트 밑 열쇠, 고전이죠.',
+ run(){stage.style.background='#f3ead2';const door=o('🚪',50,38,150);tap(door,()=>toast('잠겨 있어요',true));tap(o('🪴',85,62,60),()=>toast('흙뿐이에요',true));
+  const key=drag(o('🔑',50,84,40),{drop:()=>{if(hit(key,door)){key.remove();win()}}});
+  drag(o('WELCOME',50,84,0,{width:'190px',height:'56px',background:'#a0522d',color:'#f3ead2',borderRadius:'10px',display:'grid',placeItems:'center',font:'400 22px Jua',zIndex:5}))}},
+{q:'시계를 3시 정각으로 맞추세요',hint:'바늘을 직접 끌어서 돌려 보세요. 짧은 바늘이 시침이에요.',why:'짧은 바늘은 3, 긴 바늘은 12!',
+ run(){const ang={h:305,m:60};const nums=[...Array(12)].map((_,i)=>{const a=(i+1)*30*Math.PI/180;return `<text x="${Math.sin(a)*78}" y="${-Math.cos(a)*78+7}" text-anchor="middle" font-size="20" font-family="Jua" fill="#1d2340">${i+1}</text>`}).join('');
+  const c=o(`<svg viewBox="-100 -100 200 200" width="260" style="touch-action:none"><circle r="96" fill="#fff6c9" stroke="#1d2340" stroke-width="6"/>${nums}
+   <g data-h="m" style="cursor:grab"><line y2="-72" stroke="transparent" stroke-width="24"/><line y2="-72" stroke="#1d2340" stroke-width="5" stroke-linecap="round"/></g>
+   <g data-h="h" style="cursor:grab"><line y2="-46" stroke="transparent" stroke-width="26"/><line y2="-46" stroke="#ff5a4e" stroke-width="9" stroke-linecap="round"/></g><circle r="7" fill="#1d2340"/></svg>`,50,40);
+  const svg=c.querySelector('svg'),G={h:svg.querySelector('[data-h=h]'),m:svg.querySelector('[data-h=m]')};
+  const draw=()=>{for(const k in G)G[k].setAttribute('transform',`rotate(${ang[k]})`)};draw();
+  for(const k in G)G[k].addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();G[k].setPointerCapture(ev.pointerId);
+    const mv=m=>{const r=svg.getBoundingClientRect();ang[k]=(Math.atan2(m.clientX-(r.left+r.width/2),-(m.clientY-(r.top+r.height/2)))*180/Math.PI+360)%360;draw()};
+    const up=()=>{G[k].removeEventListener('pointermove',mv);G[k].removeEventListener('pointerup',up)};G[k].addEventListener('pointermove',mv);G[k].addEventListener('pointerup',up)});
+  const d=(a,t)=>Math.min(Math.abs(a-t),360-Math.abs(a-t));
+  tap(b('확인',50,88,{minWidth:'140px'}),()=>d(ang.h,90)<15&&d(ang.m,0)<15?win():fail(d(ang.m,0)<15?'시침을 다시 보세요':'정각이면 긴 바늘은 어디일까요?'))}},
+{q:'가장 긴 선은 어느 것일까요?',hint:'화살표 모양에 눈이 속고 있어요. 선만 보세요.',why:'세 선은 모두 같은 길이예요. 착시였어요!',
+ run(){const ln=(y,k)=>{const w=k===1?-15:k===2?15:0;return `<line x1="70" x2="230" y1="${y}" y2="${y}" stroke="#1d2340" stroke-width="5"/>`+(k?`<path d="M${70+w},${y-14}L70,${y}L${70+w},${y+14}M${230-w},${y-14}L230,${y}L${230-w},${y+14}" stroke="#1d2340" stroke-width="5" fill="none"/>`:'')};
+  o(`<svg viewBox="0 0 300 210" width="300">${ln(40,1)+ln(105,2)+ln(170,0)}<g font-family="Jua" font-size="24" fill="#ff5a4e"><text x="18" y="48">A</text><text x="18" y="113">B</text><text x="18" y="178">C</text></g></svg>`,50,36);
+  ['A','B','C','모두 같다'].forEach((t,i)=>tap(b(t,i<3?14+i*20:78,86,i===3?{minWidth:'120px'}:{}),()=>t==='모두 같다'?win():fail('자를 대 보면 어떨까요?')))}},
+{q:'아기를 재워 주세요',hint:'너무 밝아서 못 자는 거예요. 해를 끌어내려 보세요.',why:'해가 지고 밤이 되니 쌔근쌔근.',
+ run(){stage.style.background='linear-gradient(#8fd3ff,#e9f7ff)';o('',50,94,0,{width:'100%',height:'12%',background:'#7cc56a'});
+  const baby=o('😭',50,72,84);tap(baby,()=>toast('더 크게 울어요!',true));tap(o('🧸',20,80,48),()=>toast('곰인형은 이미 있어요',true));
+  const sun=drag(o('☀️',78,16,70),{drop:p=>{if(p.y>78){sun.remove();stage.style.background='linear-gradient(#141a3a,#2b3266)';o('🌙',22,16,56);o('✨',70,22,30);baby.textContent='😴';win()}}})}},
+{q:'버튼을 10번 누르세요',hint:'그냥 끝까지 따라가서 누르면 돼요. 끈기 테스트!',why:'도망가 봤자 버튼이죠.',
+ run(){let n=0;const e=b('누르기 0/10',50,50,{minWidth:'150px',transition:'left .15s,top .15s'});
+  tap(e,()=>{n++;e.textContent=`누르기 ${n}/10`;if(n>=10)return win();if(n>=3){put(e,15+Math.random()*70,15+Math.random()*70);e.style.minWidth=Math.max(70,150-n*10)+'px'}})}},
+{q:'물고기를 살려 주세요',hint:'물이 필요해요. 하늘에서 내려오게 할 수 있겠죠?',why:'구름을 옮겨 비를 내렸어요.',
+ run(){stage.style.background='linear-gradient(#bfe6ff 60%,#f2d58b 60%)';const fish=o('🐟',50,76,64,{transform:'translate(-50%,-50%) rotate(90deg)'});const pant=o('헉헉…',70,68,18,{fontFamily:'Jua',color:'#6b7090'});
+  tap(fish,()=>toast('손으론 못 옮겨요, 미끌!',true));
+  const cloud=drag(o('☁️',22,16,80),{drop:p=>{if(Math.abs(p.x-50)<16&&p.y<60){if(cloud.dataset.r)return;cloud.dataset.r=1;
+    for(let i=0;i<8;i++){const d=document.createElement('div');d.className='drop';d.textContent='💧';d.style.left=(p.x-12+i*3.5)+'%';d.style.top=(p.y+8)+'%';d.style.animationDelay=(i*.09)+'s';stage.appendChild(d)}
+    later(()=>{o('',50,84,0,{width:'70%',height:'22%',background:'rgba(61,139,255,.45)',borderRadius:'40%'});fish.style.transform='translate(-50%,-50%)';fish.textContent='🐠';pant.remove();win()},1100)}}})}},
+{q:'정답은 몇 번일까요?',hint:'문제 속 글자도 누를 수 있어요.',why:'"정답"을 눌렀으니 정답!',
+ run(){[1,2,3,4].forEach((n,i)=>tap(b(n+'번',i%2?70:30,i<2?35:68,{minWidth:'120px',minHeight:'80px'}),()=>fail('땡! 다른 번호도…?')));
+  const w=$('qcard').querySelector('.w');w.addEventListener('click',win)},qhtml:'<span class="w">정답</span>은 몇 번일까요?'},
+{q:'가장 작은 동물을 누르세요',hint:'그림 크기에 속지 마세요. 실제 크기를 생각해요.',why:'그림은 컸지만 실제로 가장 작은 건 개미죠.',
+ run(){[['🐘',25,32,26],['🐁',75,30,56],['🐜',30,70,120],['🐕',74,72,76]].forEach(([a,x,y,s])=>tap(o(a,x,y,s),()=>a==='🐜'?win():fail(a==='🐘'?'그림만 작을 뿐이에요!':'더 작은 동물이 있어요')))}},
+{q:'다음 방으로 가는 문을 찾으세요',hint:'이 문제 카드, 왠지 움직일 것 같지 않나요?',why:'문은 문제 카드 뒤에 숨어 있었어요!',
+ run(){stage.style.background='#f6efe0';tap(o('🖼️',30,30,70),()=>toast('그냥 그림이에요',true));tap(o('🪟',72,30,70),()=>toast('너무 높아요',true));tap(o('🛋️',50,72,110),()=>toast('푹신하네요',true));
+  const sec=document.createElement('div');sec.className='secret';sec.textContent='🚪';$('qwrap').prepend(sec);sec.addEventListener('click',win);
+  const q=$('qcard');let sx,sy,dx=0,dy=0;
+  const down=e=>{sx=e.clientX-dx;sy=e.clientY-dy;q.setPointerCapture(e.pointerId);q.addEventListener('pointermove',mv)};
+  const mv=e=>{dx=e.clientX-sx;dy=e.clientY-sy;q.style.transform=`translate(${dx}px,${dy}px)`};
+  const up=()=>q.removeEventListener('pointermove',mv);
+  q.style.cursor='grab';q.addEventListener('pointerdown',down);q.addEventListener('pointerup',up);
+  cleanups.push(()=>{q.removeEventListener('pointerdown',down);q.removeEventListener('pointerup',up);q.style.transform='';q.style.cursor='';sec.remove()})}},
+{q:'모기를 잡으세요',hint:'움직임을 잘 보고 앞질러 누르세요.',why:'찰싹! 잡았다.',
+ run(){const m=o('🦟',50,50,46,{padding:'14px'});let x=50,y=50,vx=.6,vy=.4,raf;
+  const step=()=>{vx+=(Math.random()-.5)*.35;vy+=(Math.random()-.5)*.35;const s=Math.hypot(vx,vy),mx=.9;if(s>mx){vx*=mx/s;vy*=mx/s}x+=vx;y+=vy;if(x<8||x>92)vx*=-1;if(y<10||y>90)vy*=-1;x=clamp(x,8,92);y=clamp(y,10,90);put(m,x,y);raf=requestAnimationFrame(step)};step();
+  cleanups.push(()=>cancelAnimationFrame(raf));
+  m.addEventListener('pointerdown',e=>{e.stopPropagation();cancelAnimationFrame(raf);m.textContent='💥';win()});
+  stage.addEventListener('pointerdown',()=>{if(!done)toast('놓쳤어요!',true)})}},
+{q:'어둠 속에 숨은 고양이 3마리를 찾으세요',hint:'손전등으로 구석구석 비춰 보세요. 손가락이나 마우스를 움직이면 돼요.',why:'세 마리 모두 찾았어요!',
+ run(){stage.style.background='#3b4a6b';let found=0;const spots=[[15+Math.random()*20,20+Math.random()*20],[60+Math.random()*25,15+Math.random()*25],[25+Math.random()*50,70+Math.random()*18]];
+  ['🪑','📦','🧦','🪴','🎩'].forEach((d,i)=>tap(o(d,12+i*19,i%2?58:46,40),()=>toast('고양이가 아니에요',true)));
+  spots.forEach(([x,y])=>{const c=o('🐱',x,y,40);tap(c,()=>{if(c.dataset.f)return;c.dataset.f=1;c.style.outline='3px solid #ffd84d';c.style.borderRadius='50%';found++;toast(`${found} / 3`,true);if(found===3)win()})});
+  const dark=o('',50,50,0,{width:'100%',height:'100%',pointerEvents:'none',zIndex:40,background:'radial-gradient(circle at var(--x,50%) var(--y,50%),transparent 55px,rgba(5,8,20,.995) 85px)',transform:'none',left:'0',top:'0'});
+  const mv=e=>{const r=stage.getBoundingClientRect();dark.style.setProperty('--x',(e.clientX-r.left)+'px');dark.style.setProperty('--y',(e.clientY-r.top)+'px')};
+  stage.addEventListener('pointermove',mv);stage.addEventListener('pointerdown',mv);cleanups.push(()=>{stage.removeEventListener('pointermove',mv);stage.removeEventListener('pointerdown',mv)})}},
+{q:'얼음을 녹여 주세요',hint:'따뜻한 걸 가져다 대 보세요.',why:'햇볕에 사르르 녹았어요.',
+ run(){stage.style.background='#e6f4ff';const ice=o('🧊',50,62,110);tap(ice,()=>toast('손이 너무 시려요!',true));tap(o('❄️',18,22,44),()=>toast('더 추워졌어요',true));
+  const sun=drag(o('☀️',82,18,70),{drop:()=>{if(hit(sun,ice,-10)){ice.textContent='💧';ice.style.fontSize='70px';win()}}})}},
+{q:'닭과 달걀 중 먼저 나온 것을 누르세요',hint:'과학 말고, 문제 문장을 그대로 읽어 보세요.',why:'문제에서 "닭"이 먼저 나왔잖아요!',
+ run(){tap(b('🥚 달걀',30,50,{minWidth:'130px',minHeight:'90px'}),()=>fail('과학자들도 싸우는 문제예요. 문제를 다시 읽어 보세요'));tap(b('🐔 닭',70,50,{minWidth:'130px',minHeight:'90px'}),win)}},
+{q:'풍선을 터뜨려 주세요',hint:'화면 구석구석을 잘 살펴보세요.',why:'구석에 숨어 있던 압정으로 펑!',
+ run(){const bl=o('🎈',50,40,120);tap(bl,()=>{bl.animate([{top:'40%'},{top:'34%'},{top:'40%'}],{duration:300});toast('통통 튀기만 해요',true)});
+  const pin=drag(o('📌',93,94,24),{drop:()=>{if(hit(pin,bl,-12)){bl.textContent='💥';pin.remove();win()}}})}},
+{q:'? 에 들어갈 수는?<br>2, 4, 8, 16, ?',hint:'앞의 수와 무슨 관계일까요?',why:'계속 두 배가 돼요. 16 × 2 = 32',
+ run(){[18,24,32,64].forEach((n,i)=>tap(b(n,17+i*22,55,{minWidth:'64px'}),()=>n===32?win():fail('규칙을 다시 보세요')))}},
+{q:'토끼가 거북이를 이기게 해 주세요',hint:'토끼가 자고 있어요!',why:'토끼가 정신 차리니 금방이네요.',
+ run(){o('🏁',90,50,50);o('',50,52,0,{width:'100%',height:'2px',background:'#eadfb8'});const tt=o('🐢',10,32,56,{transform:'translate(-50%,-50%) scaleX(-1)'});const rb=o('🐇',10,72,60,{transform:'translate(-50%,-50%) scaleX(-1)'});const zz=o('Zzz',20,62,20,{fontFamily:'Jua',color:'#6b7090'});
+  let tx=10,rx=10,awake=false;tap(tt,()=>toast('거북이는 열심히 달리는 중',true));tap(rb,()=>{if(!awake){awake=true;zz.remove()}});
+  const t=setInterval(()=>{if(done)return;tx+=.32;if(awake)rx+=2.2;put(tt,tx,32);put(rb,rx,72);if(rx>=88)win();else if(tx>=88){fail('거북이가 이겼어요! 다시');tx=10;rx=10;awake=false;stage.appendChild(zz)}},50);cleanups.push(()=>clearInterval(t))}},
+{q:'나무에서 사과를 따 주세요',hint:'나무를 여러 번 흔들어 보세요.',why:'흔들흔들, 툭! 떨어졌어요.',
+ run(){let n=0,fallen=false;const tr=o('🌳',50,48,220);const ap=o('🍎',60,30,40,{zIndex:3});
+  tap(tr,()=>{n++;tr.animate([{transform:'translate(-50%,-50%) rotate(-4deg)'},{transform:'translate(-50%,-50%) rotate(4deg)'},{transform:'translate(-50%,-50%)'}],{duration:300});if(n===3){fallen=true;ap.style.transition='top .6s ease-in';put(ap,60,88)}});
+  tap(ap,()=>fallen?win():toast('너무 높아서 손이 안 닿아요',true))}},
+{q:'도둑을 찾으세요',hint:'바닥의 발자국을 따라가 보세요.',why:'발자국이 커튼 뒤로 이어져 있었어요.',
+ run(){stage.style.background='#f6efe0';[['👨',18,28],['👩',40,28],['👴',62,28]].forEach(([e,x,y])=>tap(o(e,x,y,60),()=>toast('저는 결백해요!',true)));
+  [[30,62],[45,68],[60,64],[72,70]].forEach(([x,y],i)=>o('👣',x,y,24,{transform:`translate(-50%,-50%) rotate(${80+i*5}deg)`,opacity:.6}));
+  const th=o('🦹',88,68,54);tap(th,win);
+  drag(o('',88,64,0,{width:'70px',height:'170px',background:'repeating-linear-gradient(90deg,#c0392b 0 12px,#a93226 12px 18px)',borderRadius:'6px',zIndex:5}))}},
+{q:'선 하나를 그어서 식을 맞게 만드세요',hint:'+ 기호에 비스듬히 선 하나를 그으면 어떤 숫자가 될까요?',why:'+에 선 하나를 그으면 4! 545 + 5 = 550',
+ run(){const eq=o('',50,42,0,{font:'400 46px Jua',whiteSpace:'nowrap'});
+  const render=()=>{eq.innerHTML='5<span class="p" data-i="0" style="color:#e0412f;cursor:pointer;padding:0 10px">+</span>5<span class="p" data-i="1" style="color:#e0412f;cursor:pointer;padding:0 10px">+</span>5 = 550'};render();
+  eq.addEventListener('click',e=>{const p=e.target.closest('.p');if(!p){fail('숫자 말고 다른 곳에 선을 그어 보세요');return}eq.textContent=p.dataset.i==='0'?'545 + 5 = 550':'5 + 545 = 550';win()});
+  o('손가락으로 그을 곳을 누르세요',50,72,16,{color:'#6b7090'})}},
+{q:'두 주사위 눈의 합이 7이 되게 하세요',hint:'주사위를 눌러서 눈을 바꿀 수 있어요.',why:'합이 딱 7!',
+ run(){const P={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]};const v=[2,2];
+  const face=n=>`<div style="display:grid;grid-template-columns:repeat(3,1fr);width:100px;height:100px;padding:12px;background:#fff;border:4px solid #1d2340;border-radius:18px;gap:4px">${[...Array(9)].map((_,i)=>`<i style="border-radius:50%;background:${P[n].includes(i)?'#1d2340':'transparent'}"></i>`).join('')}</div>`;
+  [30,70].forEach((x,i)=>{const d=o(face(v[i]),x,45);tap(d,()=>{if(done)return;v[i]=v[i]%6+1;d.innerHTML=face(v[i]);if(v[0]+v[1]===7)win()})});o('주사위를 누르면 눈이 바뀌어요',50,80,16,{color:'#6b7090'})}},
+{q:'엄마가 오기 전에 선물을 숨기세요',hint:'푹신한 곳 밑이 좋겠어요. 빨리!',why:'소파 밑이라면 절대 못 찾아요.',
+ run(){stage.style.background='#f6efe0';o('🚪',88,36,90);const sofa=o('🛋️',45,66,120);const t=o('엄마 도착까지 8초',50,10,20,{fontFamily:'Jua',color:'#e0412f'});
+  let left=8;const g=drag(o('🎁',20,86,56),{drop:()=>{if(hit(g,sofa,-8)){g.remove();t.textContent='휴, 안전해요';win()}}});
+  const iv=setInterval(()=>{if(done)return clearInterval(iv);left--;t.textContent=`엄마 도착까지 ${left}초`;if(left<=0){o('👩',80,40,60);fail('들켰어요! 다시 해 봐요');clearInterval(iv);later(()=>load(cur),1300)}},1000);cleanups.push(()=>clearInterval(iv))}},
+{q:'가장 빠른 것을 누르세요',hint:'눈에 보이는 것 중 가장 빠른 건…?',why:'빛은 1초에 지구를 일곱 바퀴 반 돌아요.',
+ run(){[['🐆 치타',30,35],['🚄 기차',70,35],['✈️ 비행기',30,65],['💡 빛',70,65]].forEach(([t,x,y])=>tap(b(t,x,y,{minWidth:'130px',minHeight:'80px'}),()=>t.includes('빛')?win():fail('더 빠른 게 있어요')))}},
+{q:'어항 속 물고기는 모두 몇 마리일까요?',hint:'성 뒤도 살펴보세요. 성을 옮길 수 있어요.',why:'성 뒤에 복어가 숨어 있었어요. 모두 6마리!',
+ run(){stage.style.background='linear-gradient(#bfe6ff,#7cc4f5)';o('🐡',74,62,36);drag(o('🏰',74,62,96,{zIndex:5}));
+  const fs=[...Array(5)].map((_,i)=>({e:o(i%2?'🐠':'🐟',15+i*12,20+i*8,40),x:15+i*12,y:20+i*8,vx:(Math.random()<.5?-1:1)*(.3+Math.random()*.3),vy:(Math.random()-.5)*.2}));
+  const t=setInterval(()=>{for(const f of fs){f.x+=f.vx;f.y+=f.vy;if(f.x<8||f.x>92)f.vx*=-1;if(f.y<10||f.y>55)f.vy*=-1;put(f.e,f.x,f.y);f.e.style.transform=`translate(-50%,-50%) scaleX(${f.vx>0?-1:1})`}},40);cleanups.push(()=>clearInterval(t));
+  [4,5,6,7].forEach((n,i)=>tap(b(n,17+i*22,88),()=>n===6?win():fail('다시 세어 보세요')))}},
+{q:'비밀번호를 풀어 금고를 여세요',hint:'액자 뒤에 뭔가 붙어 있을지도 몰라요.',why:'액자 뒤 메모 0427, 보안은 꽝이네요.',
+ run(){stage.style.background='#f6efe0';o('0427',22,30,0,{background:'#fff27a',padding:'14px 10px',font:'400 24px Jua',transform:'translate(-50%,-50%) rotate(-6deg)'});drag(o('🖼️',22,30,110,{zIndex:5}));o('🔒',22,74,70);
+  let code='';const disp=o('_ _ _ _',72,14,0,{font:'400 28px Jua',background:'#1d2340',color:'#7dff9a',padding:'8px 14px',borderRadius:'10px',letterSpacing:'4px',whiteSpace:'nowrap'});
+  const show=()=>disp.textContent=(code+'____').slice(0,4).split('').join(' ');
+  const keys=[1,2,3,4,5,6,7,8,9,'지움',0,'확인'];keys.forEach((k,i)=>tap(b(k,58+(i%3)*14,32+Math.floor(i/3)*16,{minWidth:'54px',minHeight:'50px',fontSize:typeof k==='number'?'22px':'14px',padding:'0'}),()=>{if(done)return;
+    if(k==='지움'){code='';show()}else if(k==='확인'){if(code==='0427')win();else{fail('비밀번호가 틀렸어요');code='';show()}}else if(code.length<4){code+=k;show()}}))}},
+{q:'강아지를 목욕시켜 주세요',hint:'강아지가 좋아하는 걸로 유인해 보세요.',why:'뼈다귀 앞에선 목욕도 참을 만하죠.',
+ run(){const tub=o('🛁',66,48,120);let lure=false;
+  const dog=drag(o('🐕',24,64,80),{drop:()=>{if(hit(dog,tub,-10)){if(lure){put(dog,66,44);win()}else{toast('물이 싫대요! 도망갔어요',true);put(dog,24,64)}}}});
+  const bone=drag(o('🦴',84,86,46),{drop:()=>{if(hit(bone,tub,-10)){lure=true;put(bone,66,40);toast('강아지가 킁킁…',true);dog.style.transition='left .8s,top .8s';later(()=>{put(dog,66,46);win()},700)}}})}},
+{q:'가장 작은 수를 누르세요',hint:'0보다 작은 수도 있어요.',why:'-1은 0보다도 작아요.',
+ run(){[0,1,0.5,-1].forEach((n,i)=>tap(b(n,i%2?70:30,i<2?35:65,{minWidth:'110px',minHeight:'80px',fontSize:'30px'}),()=>n===-1?win():fail('더 작은 수가 있어요')))}},
+{q:'자동차를 출발시켜 주세요',hint:'차가 움직이려면 뭐가 필요할까요?',why:'기름을 넣으니 부릉부릉!',
+ run(){let fuel=false;const car=o('🚗',32,62,100,{transform:'translate(-50%,-50%) scaleX(-1)',transition:'left 1s ease-in'});o('',50,72,0,{width:'100%',height:'6px',background:'#aaa'});
+  tap(car,()=>{if(!fuel)return toast('털털… 기름이 없어요',true);put(car,130,62);win()});
+  const pump=drag(o('⛽',82,50,76),{drop:()=>{if(hit(pump,car,-8)){fuel=true;put(pump,82,50);toast('가득 채웠어요! 이제 차를 눌러요',true)}else put(pump,82,50)}})}},
+{q:'눈사람을 만들어 주세요',hint:'작은 눈덩이를 큰 눈덩이 위에 올리고, 코도 달아 주세요.',why:'귀여운 눈사람 완성!',
+ run(){stage.style.background='#e6f4ff';const ball=(s,x,y)=>o('',x,y,0,{width:s+'px',height:s+'px',background:'#fff',border:'3px solid #b9d4ea',borderRadius:'50%'});
+  const big=ball(130,50,74);let head=false;
+  const sm=drag(ball(86,22,34),{drop:()=>{if(hit(sm,big,-10)){head=true;put(sm,50,48);sm.classList.remove('drg');sm.innerHTML='<div style="font:20px Jua;margin-top:22px">• •</div>'}}});
+  const ca=drag(o('🥕',84,26,44),{drop:()=>{if(hit(ca,sm,-6)){if(head){put(ca,54,50);ca.style.fontSize='28px';win()}else toast('먼저 몸통부터 만들어요',true)}}})}},
+{q:'불을 모두 켜 주세요',hint:'누르면 위아래·양옆 칸도 같이 바뀌어요. 가장자리부터 생각해 보세요.',why:'머리를 썼네요! 9칸 모두 반짝.',
+ run(){let st=Array(9).fill(1);const nb=i=>[i,i-3,i+3,i%3?i-1:-1,i%3<2?i+1:-1].filter(j=>j>=0&&j<9);const press=i=>nb(i).forEach(j=>st[j]^=1);[1,3,8].forEach(press);
+  const cells=st.map((_,i)=>{const c=o('',26+(i%3)*24,22+Math.floor(i/3)*24,0,{width:'21%',aspectRatio:'1',borderRadius:'14px',display:'grid',placeItems:'center',fontSize:'34px',transition:'background .15s'});tap(c,()=>{if(done)return;press(i);paint();if(st.every(Boolean))win()});return c});
+  const paint=()=>cells.forEach((c,i)=>{c.style.background=st[i]?'#ffd84d':'#2b3150';c.textContent=st[i]?'💡':''});paint();o('최소 3번이면 돼요',50,94,15,{color:'#6b7090'})}},
+{q:'가장 무거운 것을 누르세요',hint:'느낌 말고 숫자를 보세요.',why:'깃털이라도 2kg이면 가장 무거워요.',
+ run(){[['🍬 솜사탕 1kg',30,35],['깃털 2kg',70,35],['⚙️ 쇠공 500g',30,65],['📦 빈 상자',70,65]].forEach(([t,x,y])=>tap(b(t,x,y,{minWidth:'150px',minHeight:'80px',fontSize:'19px'}),()=>t.startsWith('깃털')?win():fail('숫자를 잘 보세요')))}},
+{q:'그림자의 주인을 찾으세요',hint:'귀 모양을 잘 보세요.',why:'긴 귀, 토끼였어요!',
+ run(){o('🐇',50,34,130,{filter:'brightness(0)',opacity:.85});[['🐈',17],['🐕',39],['🐇',61],['🐁',83]].forEach(([a,x])=>tap(o(a,x,82,54),()=>a==='🐇'?win():fail('모양이 달라요')))}},
+{q:'물건을 모두 제자리에 놓아 주세요',hint:'책은 책장, 양말은 빨래통, 컵은 싱크대!',why:'방이 깔끔해졌어요.',
+ run(){stage.style.background='#f6efe0';const T={책장:[18,22],빨래통:[50,22],싱크대:[82,22]};const tg={};
+  for(const k in T)tg[k]=o(k,T[k][0],T[k][1],0,{width:'27%',height:'22%',border:'3px dashed #b9a77a',borderRadius:'14px',display:'grid',placeItems:'end center',paddingBottom:'6px',font:'400 17px Jua',color:'#8a7a52'});
+  let n=0;[['📕','책장',22,78],['🧦','빨래통',50,82],['☕','싱크대',78,76]].forEach(([e,k,x,y])=>{const it=drag(o(e,x,y,50),{drop:()=>{const hitK=Object.keys(tg).find(t=>hit(it,tg[t],-10));if(hitK===k){put(it,...T[k].map((v,i)=>i?v-3:v));it.classList.remove('drg');it.replaceWith(it.cloneNode(true));if(++n===3)win()}else{if(hitK)toast('거기가 아니에요',true);put(it,x,y)}}})})}},
+{q:'시든 꽃에 물을 주세요',hint:'컵이 비어 있네요. 수도꼭지는 어디 있죠?',why:'물을 마시고 활짝 폈어요.',
+ run(){const fl=o('🥀',28,64,96);const tap0=o('🚰',84,26,70);let full=false;
+  const cup=drag(o('🥛',60,82,50,{filter:'grayscale(1) opacity(.6)'}),{drop:()=>{if(hit(cup,tap0,-6)){full=true;cup.style.filter='';toast('물을 가득 담았어요',true)}else if(hit(cup,fl,-10)){if(full){fl.textContent='🌷';cup.remove();win()}else toast('컵이 비어 있어요',true)}}})}},
+{q:'생일 케이크의 촛불을 꺼 주세요',hint:'손으로 끄면 뜨거워요. 바람이 들어올 곳이 있네요.',why:'창문 바람에 후~ 하고 꺼졌어요.',
+ run(){stage.style.background='#f6efe0';o('🎂',50,64,150);const fl=[[40,40],[50,37],[60,40]].map(([x,y])=>{const f=o('🔥',x,y,26);tap(f,()=>toast('앗 뜨거!',true));return f});
+  tap(o('🪟',86,20,64),()=>{if(done)return;o('휘이잉~',60,20,22,{fontFamily:'Jua',color:'#3d8bff'});fl.forEach((f,i)=>later(()=>f.remove(),250*(i+1)));later(win,900)})}},
+{q:'펭귄을 집에 데려다 주세요',hint:'막다른 길은 피하고, 오른쪽 위쪽으로 돌아가 보세요.',why:'미로 탈출 성공!',
+ run(){const M=['#########','#P..#...#','#.#.#.#.#','#.#...#.#','#.#####.#','#...#...#','###.#.#.#','#.....#G#','#########'];let pr=1,pc=1;
+  const box=o('',50,40,0,{width:'72%',aspectRatio:'1',display:'grid',gridTemplateColumns:'repeat(9,1fr)',background:'#1d2340',borderRadius:'10px',overflow:'hidden'});
+  const draw=()=>{box.innerHTML=M.map((row,r)=>[...row].map((ch,c)=>`<div style="display:grid;place-items:center;font-size:min(5vw,24px);background:${ch==='#'?'#1d2340':'#dff1ff'}">${r===pr&&c===pc?'🐧':ch==='G'?'🏠':''}</div>`).join('')).join('')};draw();
+  const mv=(dr,dc)=>{if(done)return;const r=pr+dr,c=pc+dc;if(M[r][c]==='#')return;pr=r;pc=c;draw();if(M[r][c]==='G')win()};
+  [['◀',0,-1,20],['▲',-1,0,40],['▼',1,0,60],['▶',0,1,80]].forEach(([t,dr,dc,x])=>tap(b(t,x,88,{minWidth:'60px'}),()=>mv(dr,dc)));
+  const kd=e=>{const m={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];if(m){e.preventDefault();mv(...m)}};addEventListener('keydown',kd);cleanups.push(()=>removeEventListener('keydown',kd))}},
+{q:'? 에 들어갈 수는?<br>1, 1, 2, 3, 5, 8, ?',hint:'앞의 두 수를 더해 보세요.',why:'5 + 8 = 13. 피보나치 수열이에요.',
+ run(){[11,12,13,16].forEach((n,i)=>tap(b(n,17+i*22,55,{minWidth:'64px'}),()=>n===13?win():fail('규칙을 다시 보세요')))}},
+{q:'상자 안에 든 것은 무엇일까요?',hint:'돋보기를 상자에 대 보세요. 상자를 눌러 소리를 들어도 돼요.',why:'야옹~ 고양이였어요.',
+ run(){const bx=o('📦',50,42,140,{transition:'opacity .4s',zIndex:3});o('🐱',50,44,60);tap(bx,()=>toast('…야옹?',true));
+  const mg=drag(o('🔍',86,14,50),{drop:()=>{if(hit(mg,bx,-10)){bx.style.opacity=.25;toast('뭔가 보여요!',true)}}});
+  ['공','고양이','책'].forEach((t,i)=>tap(b(t,20+i*30,86,{minWidth:'90px'}),()=>t==='고양이'?win():fail('아닌 것 같아요')))}},
+{q:'가위바위보에서 이겨 주세요',hint:'상대가 네 손을 못 보게 하면 어떨까요?',why:'선글라스로 가리니 반칙 끝! 정정당당하게 이겼어요.',
+ run(){const rb=o('🤖',50,18,74);const say=o('네가 뭘 내든 이길 거야!',50,34,16,{fontFamily:'Jua',background:'#f1f1f7',padding:'6px 10px',borderRadius:'10px',whiteSpace:'nowrap'});const hand=o('',50,52,64);let blind=false;
+  const H={'✊':'✋','✌️':'✊','✋':'✌️'};
+  Object.keys(H).forEach((h,i)=>tap(b(h,25+i*25,86,{minWidth:'76px',minHeight:'64px',fontSize:'34px',background:'#fff',color:'#000',boxShadow:'0 4px 0 #1d2340',border:'3px solid #1d2340'}),()=>{if(done)return;
+    if(!blind){hand.textContent=H[h];fail('읽혔어요! 무조건 져요')}else{hand.textContent='✊';h==='✋'?win():fail(h==='✊'?'비겼어요! 다시':'졌어요! 다시')}}));
+  const gl=drag(o('🕶️',86,60,50),{drop:()=>{if(hit(gl,rb,-6)){blind=true;put(gl,50,16);gl.classList.remove('drg');say.textContent='앗, 안 보여! 난 바위 낼래…';}}})}},
+{q:'로봇을 고쳐 주세요',hint:'고장 난 게 아닐 수도 있어요. 로봇이 뭐라고 하나요?',why:'고장이 아니라 배터리가 없었던 거예요.',
+ run(){const rb=o('🤖',50,40,120,{filter:'grayscale(.8)'});tap(rb,()=>toast('삐… 힘이… 없어…',true));
+  [['🔧',18],['🔨',38],['🔋',82]].forEach(([e,x])=>{const it=drag(o(e,x,84,50),{drop:()=>{if(hit(it,rb,-10)){if(e==='🔋'){it.remove();rb.style.filter='';win()}else{toast('어디도 안 부서졌어요',true);put(it,x,84)}}}})})}},
+{q:'해를 찾아 주세요',hint:'구름을 하나씩 옮겨 보세요.',why:'구름이 걷히니 해가 쨍!',
+ run(){stage.style.background='#9aa5b1';const sun=o('☀️',50,36,90);tap(sun,()=>{stage.style.background='#bfe6ff';win()});
+  [[38,32,120],[62,38,120],[50,28,110],[50,42,100]].forEach(([x,y,s])=>{const c=drag(o('☁️',x,y,s,{zIndex:5}));tap(c,()=>toast('구름이에요',true))})}},
+{q:'같은 그림 짝을 모두 맞춰 주세요',hint:'두 장씩 뒤집어서 위치를 기억해 보세요.',why:'기억력 만점!',
+ run(){const deck=['🍓','🍓','🍋','🍋','🍇','🍇','🐳','🐳'].sort(()=>Math.random()-.5);let open=[],got=0,lock=false;
+  deck.forEach((e,i)=>{const c=o('?',20+(i%4)*20,30+Math.floor(i/4)*36,0,{width:'17%',height:'30%',background:'#1d2340',color:'#ffd84d',borderRadius:'14px',display:'grid',placeItems:'center',font:'400 30px Jua'});
+    tap(c,()=>{if(lock||c.dataset.open||done)return;c.dataset.open=1;c.textContent=e;c.style.background='#fff6c9';open.push(c);
+      if(open.length===2){const[a,b2]=open;open=[];if(a.textContent===b2.textContent){if(++got===4)win()}else{lock=true;later(()=>{for(const x of[a,b2]){delete x.dataset.open;x.textContent='?';x.style.background='#1d2340'}lock=false},700)}}})})}},
+{q:'마지막 문제! 축하 폭죽을 터뜨리세요',hint:'성냥을 성냥갑에 긁어서 불을 붙인 다음 폭죽에 대 보세요.',why:'펑! 50개 레벨을 모두 깼어요. 머리가 말랑말랑하네요!',
+ run(){const fw=o('🧨',72,48,90);tap(fw,()=>toast('불이 필요해요',true));
+  const box=o('성냥갑',24,80,0,{width:'120px',height:'64px',background:'#c0392b',color:'#fff',borderRadius:'8px',display:'grid',placeItems:'center',font:'400 18px Jua',borderLeft:'10px solid #5a3a2a'});
+  let lit=false;const head=()=>lit?'<div style="font-size:30px;margin-bottom:-6px">🔥</div>':'<div style="width:16px;height:20px;background:#d63c2c;border-radius:50%;margin:0 auto"></div>';
+  const match=o('',30,40,0,{width:'40px'});const paint=()=>match.innerHTML=head()+'<div style="width:7px;height:70px;background:#e8c48a;margin:0 auto;border-radius:3px"></div>';paint();
+  drag(match,{move:()=>{if(!lit&&hit(match,box,-6)){lit=true;paint();toast('치익! 불이 붙었어요',true)}},drop:()=>{if(lit&&hit(match,fw,-10)){fw.textContent='🎆';fw.style.fontSize='140px';match.remove();confetti();win()}}})}}
+];
+
+// ---------- screens ----------
+function goHome(){cleanups.forEach(f=>f());cleanups=[];$('play').classList.add('hide');$('home').classList.remove('hide');renderLevels()}
+function renderLevels(){
+  const unlocked=Math.max(0,...[...cleared].map(n=>n+1),0);
+  $('levels').innerHTML=LEVELS.map((_,i)=>`<button class="tile${cleared.has(i)?' done':''}" data-i="${i}" ${i>unlocked?'disabled':''} aria-label="레벨 ${i+1}">${i+1}</button>`).join('');
+  $('prog').textContent=`${cleared.size} / ${LEVELS.length} 클리어`;
+}
+$('levels').addEventListener('click',e=>{const t=e.target.closest('.tile');if(t&&!t.disabled)load(+t.dataset.i)});
+function load(i){
+  cleanups.forEach(f=>f());cleanups=[];cur=i;done=false;
+  $('home').classList.add('hide');$('play').classList.remove('hide');
+  const L=LEVELS[i];$('lvTitle').textContent=`레벨 ${i+1}`;
+  $('qcard').innerHTML=L.qhtml||L.q;
+  const fresh=stage.cloneNode(false);fresh.style.background='';fresh.className='stage';stage.replaceWith(fresh);stage=fresh;
+  $('hint').style.display='none';$('hint').textContent='💡 '+L.hint;
+  L.run();
+}
+$('hintBtn').onclick=()=>{$('hint').style.display=$('hint').style.display==='block'?'none':'block'};
+$('backBtn').onclick=goHome;
+renderLevels();
+}
+</script>
+</body>
+</html>

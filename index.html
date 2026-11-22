@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>새벽 오락실</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: a hangar-board header, genre filter chips, then a wrapping grid of game cards; each card carries its genre colour on a left edge stripe. Single dark look by choice. */
+:root{
+  --ink:#081226;
+  --panel:#0f1d38;
+  --panel2:#14264a;
+  --hull:#e8eef7;
+  --muted:#a9b6c8;
+  --amber:#ffc857;
+  --dawn:#ff9a4a;
+  --line:rgba(232,238,247,0.14);
+  --g-action:#ff6b5a;
+  --g-race:#5cc8ff;
+  --g-puzzle:#b48cff;
+  --g-strategy:#5fe0a0;
+  --g-rhythm:#ff8ad8;
+  --g-casual:#ffc857;
+  --g-versus:#ff9a4a;
+  --display:"Black Han Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#2a3a66 0%,var(--ink) 60%);background-color:var(--ink);color:var(--hull);font-family:var(--body);
+  padding-top:max(20px,env(safe-area-inset-top,0px));padding-bottom:40px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;gap:22px}
+header{display:flex;flex-direction:column;gap:10px;padding:8px 0 4px}
+.eyebrow{font:700 .72rem/1.2 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--amber);margin:0}
+h1{font:400 clamp(2.2rem,6vw,3.4rem)/1 var(--display);margin:0;text-wrap:balance}
+h1 span{color:var(--dawn)}
+.lead{margin:0;color:var(--muted);line-height:1.6;max-width:40em}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 .85rem var(--body);background:rgba(8,18,38,.5);color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:.45em .95em;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--hull);color:var(--ink);border-color:var(--hull)}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:1px}
+.count{font:700 .8rem var(--mono);color:var(--muted)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:14px}
+.game{position:relative;display:flex;flex-direction:column;gap:10px;padding:18px 18px 16px 22px;background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:8px;color:inherit;text-decoration:none;min-width:0;transition:transform .15s ease,border-color .15s ease}
+.game::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:4px;border-radius:0 2px 2px 0;background:var(--c)}
+.game:hover{transform:translateY(-2px);border-color:var(--c)}
+.game:focus-visible{outline:2px solid var(--hull);outline-offset:3px}
+.meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:700 .7rem var(--mono);letter-spacing:.1em;color:var(--c)}
+.meta .tag{color:var(--muted);border:1px solid var(--line);border-radius:2px;padding:.15em .45em;letter-spacing:.06em}
+.meta .recent{color:var(--ink);background:var(--amber);border-radius:2px;padding:.15em .45em}
+.game h2{font:400 1.55rem/1.1 var(--display);margin:0}
+.game p{margin:0;color:var(--muted);font-size:.9rem;line-height:1.55;flex:1}
+.foot{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:.8rem;color:var(--muted)}
+.play{font:400 1rem var(--display);color:var(--ink);background:var(--c);padding:.4em 1em .35em;border-radius:3px;letter-spacing:.03em}
+.file{font:400 .72rem var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+footer{color:var(--muted);font-size:.8rem;line-height:1.6;border-top:1px solid var(--line);padding-top:14px}
+@media (prefers-reduced-motion: reduce){.game{transition:none}.game:hover{transform:none}}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="eyebrow">제7 요격비행대 휴게실 · 게임 <span id="total"></span>종</p>
+    <h1>새벽 <span>오락실</span></h1>
+    <p class="lead">이 폴더에 있는 게임을 한곳에 모았습니다. 카드를 누르면 새 탭에서 게임이 열리고, 이 페이지는 그대로 남아 있습니다.</p>
+  </header>
+  <div class="bar">
+    <div class="chips" id="chips" role="group" aria-label="장르 고르기"></div>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="grid" id="grid"></div>
+  <footer>새 게임 파일을 폴더에 넣었다면 이 파일(index.html)의 <code>GAMES</code> 목록에 한 줄 추가하면 여기에 나타납니다. 최근에 연 게임 표시는 이 브라우저에만 저장됩니다.</footer>
+</main>
+
+<script>
+(() => {
+const GENRES = {
+  action: { name: '액션·슈팅', c: 'var(--g-action)' },
+  race: { name: '레이싱', c: 'var(--g-race)' },
+  puzzle: { name: '퍼즐·두뇌', c: 'var(--g-puzzle)' },
+  strategy: { name: '전략', c: 'var(--g-strategy)' },
+  rhythm: { name: '리듬', c: 'var(--g-rhythm)' },
+  casual: { name: '캐주얼', c: 'var(--g-casual)' },
+  versus: { name: '대전', c: 'var(--g-versus)' }
+};
+const GAMES = [
+  { file: 'dawn-intercept-3d.html', title: '새벽 요격 작전 3D', genre: 'action', tags: ['3D', '1인'], desc: '해 뜨는 바다 위를 3D로 날며 기총과 미사일을 쏘는 적 편대와 대형 폭격기를 격추합니다.' },
+  { file: 'dawn-dogfight.html', title: '새벽 공중전', genre: 'versus', tags: ['2인', '한 화면'], desc: '청매 대 주홍, 한 화면에서 둘이 겨루는 1대1 공중전. 구름에 숨고, 과열되지 않게 끊어 쏘세요.' },
+  { file: '미사일회피게임.html', title: '미사일 회피 비행', genre: 'action', tags: ['1인'], desc: '멈추지 않는 비행기의 방향만 틀어서 추적 미사일을 따돌립니다.' },
+  { file: '난투아레나.html', title: '난투 아레나', genre: 'versus', tags: ['3대3'], desc: '크리스탈을 두고 벌이는 3대3 난투. 파랑 팀으로 출전합니다.' },
+  { file: 'coast-rush-3d.html', title: '해안도로 질주', genre: 'race', tags: ['3D', '1인'], desc: '해 뜨는 해안 국도에서 차 사이를 아슬아슬하게 빠져나가며 체크포인트마다 시간을 법니다.' },
+  { file: 'lighthouse-keeper.html', title: '등대지기', genre: 'action', tags: ['플랫포머', '5레벨'], desc: '폭풍에 꺼진 등대를 한 층씩 올라 기름통을 모으고, 차오르는 바닷물보다 먼저 꼭대기에 불을 붙입니다.' },
+  { file: 'harbor-cargo.html', title: '항구 화물 정리', genre: 'puzzle', tags: ['3매치'], desc: '같은 색 화물 상자를 맞춰 치우는 퍼즐. 크레인과 컨테이너 폭발 상자로 연쇄를 노리세요.' },
+  { file: '머리비틀기.html', title: '머리 비틀기', genre: 'puzzle', tags: ['50레벨'], desc: '50개의 함정 퍼즐. 물건을 끌어 옮기고, 숨은 걸 찾고, 문제 글자까지 의심해 보세요.' },
+  { file: 'captain-brain.html', title: '선장 두뇌 훈련', genre: 'puzzle', tags: ['두뇌', '4과제'], desc: '기억력, 계산력, 집중력, 관찰력을 짧은 과제 4개로 시험하고 선원 등급을 받습니다.' },
+  { file: 'coastal-defense.html', title: '해안 방어선', genre: 'strategy', tags: ['타워 디펜스'], desc: '수로를 따라 올라오는 적 함정과 폭격기를 포대와 기뢰로 막고, 마지막 전함까지 버팁니다.' },
+  { file: '리듬게임_트리오비트.html', title: '트리오 비트', genre: 'rhythm', tags: ['3악기'], desc: '베이스, 드럼, 피아노를 직접 연주합니다. 맞춘 노트만 소리가 나서 곡이 완성됩니다.' },
+  { file: 'dawn-fishing.html', title: '새벽 낚시', genre: 'casual', tags: ['수집', '한 버튼'], desc: '출근 전 세 시간, 방파제에서 장력을 조절해 물고기 12종을 낚고 도감을 채웁니다.' }
+];
+
+const KEY = 'dawn-arcade-recent';
+let recent = [];
+try { recent = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+let filter = 'all';
+try { filter = sessionStorage.getItem('dawn-arcade-filter') || 'all'; } catch (e) {}
+
+const $ = id => document.getElementById(id);
+$('total').textContent = GAMES.length;
+
+function chips() {
+  const used = Object.keys(GENRES).filter(g => GAMES.some(x => x.genre === g));
+  $('chips').innerHTML = [`<button class="chip" data-g="all" aria-pressed="${filter === 'all'}">전체</button>`]
+    .concat(used.map(g => `<button class="chip" data-g="${g}" aria-pressed="${filter === g}"><i style="background:${GENRES[g].c}"></i>${GENRES[g].name}</button>`)).join('');
+  $('chips').querySelectorAll('.chip').forEach(b => b.onclick = () => {
+    filter = b.dataset.g; try { sessionStorage.setItem('dawn-arcade-filter', filter); } catch (e) {}
+    chips(); grid();
+  });
+}
+function grid() {
+  const list = GAMES.filter(g => filter === 'all' || g.genre === filter)
+    .sort((a, b) => { const ra = recent.indexOf(a.file), rb = recent.indexOf(b.file); return (ra < 0 ? 99 : ra) - (rb < 0 ? 99 : rb); });
+  $('count').textContent = `${list.length}개`;
+  $('grid').innerHTML = list.map(g => {
+    const G = GENRES[g.genre], isRecent = recent[0] === g.file;
+    return `<a class="game" href="${encodeURI(g.file)}" target="_blank" rel="noopener" data-file="${g.file}" style="--c:${G.c}">
+      <div class="meta"><span>${G.name}</span>${g.tags.map(t => `<span class="tag">${t}</span>`).join('')}${isRecent ? '<span class="recent">최근</span>' : ''}</div>
+      <h2>${g.title}</h2>
+      <p>${g.desc}</p>
+      <div class="foot"><span class="file">${g.file}</span><span class="play">플레이</span></div>
+    </a>`;
+  }).join('');
+  $('grid').querySelectorAll('.game').forEach(a => a.addEventListener('click', () => {
+    recent = [a.dataset.file, ...recent.filter(f => f !== a.dataset.file)].slice(0, 12);
+    try { localStorage.setItem(KEY, JSON.stringify(recent)); } catch (e) {}
+    setTimeout(grid, 300);
+  }));
+}
+chips(); grid();
+})();
+</script>
+</body>
+</html>

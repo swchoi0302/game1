@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>미사일 회피 비행</title>
+<link href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&display=swap" rel="stylesheet">
+<style>
+/* VOICE: arcade dusk sky, playful and urgent
+   IDEA: a vintage airshow poster that comes alive
+   PICTURE: full-bleed canvas sky, red biplane, smoky homing missiles
+   COLOUR and TYPE: sunset orange to deep violet, red plane, cream smoke; Black Han Sans + Gowun Dodum
+   LAYOUT: game fills the screen, HUD at top, overlay card centred */
+:root{color-scheme:dark;--ink:#fff8ec;--accent:#ff4d3d;--gold:#ffd166}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#1d1438;color:var(--ink);font:16px/1.5 "Gowun Dodum",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100vw;height:100vh;height:100dvh}
+.hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:14px 18px;pointer-events:none;gap:12px}
+.hud b{font:400 30px/1 "Black Han Sans",sans-serif;display:block;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.hud small{font-size:13px;opacity:.85}
+.hud .r{text-align:right}
+#shieldBar{height:6px;width:110px;border-radius:3px;background:rgba(255,255,255,.18);margin-top:6px;overflow:hidden;display:none}
+#shieldBar i{display:block;height:100%;width:100%;background:#6fe3ff}
+.ov{position:fixed;inset:0;display:grid;place-items:center;background:rgba(20,10,40,.45);padding:16px}
+.ov.hide{display:none}
+.card{background:linear-gradient(160deg,#2d1f5c,#1a1136);border:2px solid rgba(255,209,102,.5);border-radius:22px;padding:28px clamp(20px,5vw,40px);max-width:440px;width:100%;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.card h1{font:400 clamp(34px,8vw,48px)/1.05 "Black Han Sans",sans-serif;margin:0 0 8px;color:var(--gold);text-wrap:balance}
+.card p{margin:6px 0;font-size:16px}
+.card .big{font:400 52px/1 "Black Han Sans",sans-serif;color:var(--ink);margin:10px 0 4px}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;text-align:left;margin:16px 0;font-size:15px}
+.keys span:nth-child(odd){color:var(--gold);white-space:nowrap}
+button{font:400 22px/1 "Black Han Sans",sans-serif;background:var(--accent);color:#fff;border:0;border-radius:14px;padding:14px 34px;min-height:52px;cursor:pointer;margin-top:12px;box-shadow:0 5px 0 #a8261a}
+button:active{transform:translateY(3px);box-shadow:0 2px 0 #a8261a}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+#pauseBtn{position:fixed;bottom:16px;right:16px;font-size:16px;padding:10px 16px;min-height:44px;margin:0;background:rgba(255,255,255,.15);box-shadow:none}
+.touch{position:fixed;bottom:0;top:30%;width:50%;display:none}
+.touch.l{left:0}.touch.r{right:0}
+@media (pointer:coarse){.touch{display:block}}
+@media(max-width:600px){.hud b{font-size:24px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud">
+  <div><small>점수</small><b id="score">0</b><div id="shieldBar"><i id="shieldFill"></i></div></div>
+  <div class="r"><small>최고 기록</small><b id="best">0</b><small id="mcount"></small></div>
+</div>
+<div class="touch l" id="tl"></div><div class="touch r" id="tr"></div>
+<button id="pauseBtn" aria-label="일시정지">Ⅱ 일시정지</button>
+
+<div class="ov" id="startOv"><div class="card">
+  <h1>미사일 회피 비행</h1>
+  <p>비행기는 멈추지 않고 날아갑니다. 방향만 틀어서 추적 미사일을 따돌리세요!</p>
+  <div class="keys">
+    <span>← → / A D</span><span>왼쪽·오른쪽으로 선회</span>
+    <span>터치</span><span>화면 왼쪽·오른쪽 누르기</span>
+    <span>P / Esc</span><span>일시정지</span>
+    <span>★ 별</span><span>+50점</span>
+    <span>◆ 방패</span><span>5초 동안 무적</span>
+    <span>미사일 충돌</span><span>서로 부딪히면 +100점</span>
+  </div>
+  <button id="startBtn">출격!</button>
+</div></div>
+
+<div class="ov hide" id="overOv"><div class="card">
+  <h1 id="overTitle">격추당했습니다!</h1>
+  <div class="big" id="finalScore">0</div>
+  <p id="overInfo"></p>
+  <button id="retryBtn">다시 출격</button>
+</div></div>
+
+<div class="ov hide" id="pauseOv"><div class="card">
+  <h1>일시정지</h1>
+  <button id="resumeBtn">계속하기</button>
+</div></div>
+
+<script>
+{
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+const $=id=>document.getElementById(id);
+let W=0,H=0,DPR=1;
+function resize(){DPR=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
+addEventListener('resize',resize);resize();
+
+let best=0;try{best=+localStorage.getItem('mdBest')||0}catch(e){}
+$('best').textContent=best;
+
+// ---- sound ----
+let ac=null;
+function snd(type){
+  try{
+    if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+    o.connect(g);g.connect(ac.destination);
+    if(type==='boom'){o.type='sawtooth';o.frequency.setValueAtTime(160,t);o.frequency.exponentialRampToValueAtTime(30,t+.4);g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.45);o.start(t);o.stop(t+.45)}
+    else if(type==='star'){o.type='triangle';o.frequency.setValueAtTime(700,t);o.frequency.exponentialRampToValueAtTime(1400,t+.12);g.gain.setValueAtTime(.18,t);g.gain.exponentialRampToValueAtTime(.001,t+.2);o.start(t);o.stop(t+.2)}
+    else if(type==='shield'){o.type='sine';o.frequency.setValueAtTime(300,t);o.frequency.exponentialRampToValueAtTime(900,t+.3);g.gain.setValueAtTime(.2,t);g.gain.exponentialRampToValueAtTime(.001,t+.35);o.start(t);o.stop(t+.35)}
+  }catch(e){}
+}
+
+// ---- input ----
+const keys={l:false,r:false};
+addEventListener('keydown',e=>{
+  if(['ArrowLeft','a','A'].includes(e.key))keys.l=true;
+  if(['ArrowRight','d','D'].includes(e.key))keys.r=true;
+  if(['p','P','Escape'].includes(e.key))togglePause();
+  if((e.key===' '||e.key==='Enter')&&state!=='play'&&state!=='pause'){e.preventDefault();start()}
+});
+addEventListener('keyup',e=>{
+  if(['ArrowLeft','a','A'].includes(e.key))keys.l=false;
+  if(['ArrowRight','d','D'].includes(e.key))keys.r=false;
+});
+for(const[id,k]of[['tl','l'],['tr','r']]){
+  const el=$(id);
+  el.addEventListener('pointerdown',e=>{keys[k]=true;e.preventDefault()});
+  for(const ev of['pointerup','pointercancel','pointerleave'])el.addEventListener(ev,()=>keys[k]=false);
+}
+// mouse: hold left/right half of screen on desktop
+cv.addEventListener('pointerdown',e=>{if(e.clientX<W/2)keys.l=true;else keys.r=true});
+addEventListener('pointerup',()=>{if(matchMedia('(pointer:fine)').matches){keys.l=keys.r=false}});
+
+// ---- world ----
+let state='menu',plane,missiles,parts,stars,shields,clouds,score,time,spawnT,starT,shieldT,camX,camY,shake,hits;
+const rnd=(a,b)=>a+Math.random()*(b-a);
+const angDiff=(a,b)=>{let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return d};
+
+function reset(){
+  plane={x:0,y:0,a:-Math.PI/2,v:250,turn:3.3,shield:0,bank:0};
+  missiles=[];parts=[];stars=[];shields=[];
+  score=0;time=0;spawnT=1.5;starT=2;shieldT=12;camX=0;camY=0;shake=0;hits=0;
+  clouds=[];for(let i=0;i<26;i++)clouds.push({x:rnd(-1500,1500),y:rnd(-1500,1500),s:rnd(.6,1.8),d:rnd(.35,.85)});
+}
+reset();
+
+function spawnMissile(){
+  const ang=rnd(0,Math.PI*2),dist=Math.max(W,H)*.75+100;
+  const x=plane.x+Math.cos(ang)*dist,y=plane.y+Math.sin(ang)*dist;
+  const lvl=Math.min(time/60,1);
+  missiles.push({x,y,a:Math.atan2(plane.y-y,plane.x-x),v:rnd(300,330)+lvl*70,turn:rnd(1.5,1.9)+lvl*.5,life:rnd(9,13),trailT:0});
+}
+function boom(x,y,n,col){
+  for(let i=0;i<n;i++){const a=rnd(0,7),s=rnd(40,260);parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rnd(.4,.9),max:.9,r:rnd(3,8),c:col||(Math.random()<.5?'#ffd166':'#ff6b3d'),fire:true})}
+  shake=Math.min(shake+8,16);snd('boom');
+}
+
+function start(){reset();state='play';$('startOv').classList.add('hide');$('overOv').classList.add('hide');$('pauseOv').classList.add('hide');snd('star')}
+function gameOver(){
+  state='over';boom(plane.x,plane.y,60);
+  const s=Math.floor(score);let nb=false;
+  if(s>best){best=s;nb=true;try{localStorage.setItem('mdBest',best)}catch(e){}}
+  $('best').textContent=best;
+  $('finalScore').textContent=s+'점';
+  $('overTitle').textContent=nb?'신기록 달성!':'격추당했습니다!';
+  $('overInfo').textContent=`비행 시간 ${time.toFixed(1)}초 · 미사일 충돌 유도 ${hits}회`;
+  setTimeout(()=>{if(state==='over')$('overOv').classList.remove('hide')},900);
+}
+function togglePause(){
+  if(state==='play'){state='pause';$('pauseOv').classList.remove('hide')}
+  else if(state==='pause'){state='play';$('pauseOv').classList.add('hide');last=performance.now()}
+}
+$('startBtn').onclick=start;$('retryBtn').onclick=start;$('resumeBtn').onclick=togglePause;$('pauseBtn').onclick=togglePause;
+addEventListener('blur',()=>{if(state==='play')togglePause()});
+
+// ---- update ----
+function update(dt){
+  const p=plane;
+  if(state==='play'){
+    time+=dt;score+=dt*10;
+    let t=(keys.r?1:0)-(keys.l?1:0);
+    p.a+=t*p.turn*dt;p.bank+=(t-p.bank)*Math.min(1,dt*8);
+    p.v=250+Math.min(time,90)*.6;
+    p.x+=Math.cos(p.a)*p.v*dt;p.y+=Math.sin(p.a)*p.v*dt;
+    if(p.shield>0)p.shield-=dt;
+    // plane smoke
+    if(Math.random()<.6)parts.push({x:p.x-Math.cos(p.a)*18,y:p.y-Math.sin(p.a)*18,vx:0,vy:0,life:.6,max:.6,r:3,c:'rgba(255,255,255,.5)'});
+    // spawns
+    spawnT-=dt;
+    if(spawnT<=0){spawnMissile();if(time>40&&Math.random()<.35)spawnMissile();spawnT=Math.max(.9,3.2-time*.04)}
+    starT-=dt;
+    if(starT<=0){const a=p.a+rnd(-1.2,1.2),d=rnd(300,600);stars.push({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d,ph:rnd(0,6)});starT=rnd(2,4)}
+    shieldT-=dt;
+    if(shieldT<=0){const a=p.a+rnd(-1,1),d=rnd(350,650);shields.push({x:p.x+Math.cos(a)*d,y:p.y+Math.sin(a)*d,ph:0});shieldT=rnd(14,22)}
+  }
+  // missiles
+  for(const m of missiles){
+    if(state==='play'){const want=Math.atan2(p.y-m.y,p.x-m.x),d=angDiff(m.a,want);m.a+=Math.max(-m.turn*dt,Math.min(m.turn*dt,d))}
+    m.x+=Math.cos(m.a)*m.v*dt;m.y+=Math.sin(m.a)*m.v*dt;m.life-=dt;
+    m.trailT-=dt;
+    if(m.trailT<=0){m.trailT=.02;parts.push({x:m.x-Math.cos(m.a)*14,y:m.y-Math.sin(m.a)*14,vx:rnd(-10,10),vy:rnd(-10,10),life:1.1,max:1.1,r:rnd(4,6),c:'rgba(240,230,215,.55)',grow:true})}
+    if(m.life<=0){m.dead=true;boom(m.x,m.y,14,'#ffb36b');if(state==='play')score+=20}
+  }
+  // missile-missile
+  for(let i=0;i<missiles.length;i++)for(let j=i+1;j<missiles.length;j++){
+    const a=missiles[i],b=missiles[j];if(a.dead||b.dead)continue;
+    if(Math.hypot(a.x-b.x,a.y-b.y)<18){a.dead=b.dead=true;boom((a.x+b.x)/2,(a.y+b.y)/2,34);if(state==='play'){score+=100;hits++;floatText((a.x+b.x)/2,(a.y+b.y)/2,'+100')}}
+  }
+  // missile-plane
+  if(state==='play')for(const m of missiles){
+    if(m.dead)continue;
+    if(Math.hypot(m.x-p.x,m.y-p.y)<20){
+      if(p.shield>0){m.dead=true;boom(m.x,m.y,24,'#6fe3ff');score+=50;floatText(m.x,m.y,'+50')}
+      else{m.dead=true;gameOver();break}
+    }
+  }
+  missiles=missiles.filter(m=>!m.dead&&Math.hypot(m.x-p.x,m.y-p.y)<3000);
+  // pickups
+  if(state==='play'){
+    for(const s of stars)if(Math.hypot(s.x-p.x,s.y-p.y)<30){s.dead=true;score+=50;snd('star');floatText(s.x,s.y,'+50');for(let i=0;i<12;i++){const a=rnd(0,7);parts.push({x:s.x,y:s.y,vx:Math.cos(a)*120,vy:Math.sin(a)*120,life:.5,max:.5,r:3,c:'#ffd166'})}}
+    for(const s of shields)if(Math.hypot(s.x-p.x,s.y-p.y)<32){s.dead=true;p.shield=5;snd('shield');floatText(s.x,s.y,'방패!')}
+  }
+  stars=stars.filter(s=>!s.dead&&Math.hypot(s.x-p.x,s.y-p.y)<1600);
+  shields=shields.filter(s=>!s.dead&&Math.hypot(s.x-p.x,s.y-p.y)<1600);
+  // particles
+  for(const q of parts){q.x+=q.vx*dt;q.y+=q.vy*dt;q.vx*=.96;q.vy*=.96;q.life-=dt;if(q.grow)q.r+=dt*6}
+  parts=parts.filter(q=>q.life>0);
+  if(parts.length>1400)parts.splice(0,parts.length-1400);
+  // camera
+  camX+=(p.x-camX)*Math.min(1,dt*6);camY+=(p.y-camY)*Math.min(1,dt*6);
+  shake*=Math.pow(.02,dt);
+  // wrap clouds
+  for(const c of clouds){
+    const cx=camX*c.d,cy=camY*c.d;
+    if(c.x-cx<-1500)c.x+=3000;if(c.x-cx>1500)c.x-=3000;
+    if(c.y-cy<-1500)c.y+=3000;if(c.y-cy>1500)c.y-=3000;
+  }
+}
+const texts=[];
+function floatText(x,y,t){texts.push({x,y,t,life:1})}
+
+// ---- draw ----
+function drawPlane(p){
+  ctx.save();ctx.translate(p.x,p.y);ctx.rotate(p.a);
+  const sq=1-Math.abs(p.bank)*.25;
+  ctx.scale(1,sq);
+  // shadow
+  ctx.fillStyle='rgba(0,0,0,.18)';ctx.beginPath();ctx.ellipse(-4,10,22,6,0,0,7);ctx.fill();
+  // wings
+  ctx.fillStyle='#c62f22';ctx.beginPath();ctx.moveTo(4,-26);ctx.lineTo(12,-26);ctx.lineTo(8,26);ctx.lineTo(0,26);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ff4d3d';ctx.beginPath();ctx.moveTo(2,-24);ctx.lineTo(10,-24);ctx.lineTo(10,24);ctx.lineTo(2,24);ctx.closePath();ctx.fill();
+  // tail
+  ctx.fillStyle='#c62f22';ctx.beginPath();ctx.moveTo(-18,-10);ctx.lineTo(-12,-10);ctx.lineTo(-12,10);ctx.lineTo(-18,10);ctx.closePath();ctx.fill();
+  // body
+  const g=ctx.createLinearGradient(0,-6,0,6);g.addColorStop(0,'#fff4e0');g.addColorStop(1,'#e8c9a0');
+  ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(22,0);ctx.quadraticCurveTo(18,-6,6,-6);ctx.lineTo(-20,-3);ctx.lineTo(-20,3);ctx.lineTo(6,6);ctx.quadraticCurveTo(18,6,22,0);ctx.fill();
+  // cockpit
+  ctx.fillStyle='#2b4a7a';ctx.beginPath();ctx.ellipse(6,0,5,3,0,0,7);ctx.fill();
+  // roundel
+  ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(6,-17,3,0,7);ctx.arc(6,17,3,0,7);ctx.fill();
+  // propeller
+  ctx.strokeStyle='rgba(60,40,30,.6)';ctx.lineWidth=2;const pr=Math.sin(performance.now()/20)*9;
+  ctx.beginPath();ctx.moveTo(23,-pr);ctx.lineTo(23,pr);ctx.stroke();
+  ctx.restore();
+  if(p.shield>0){
+    const blink=p.shield<1.5&&Math.floor(p.shield*8)%2;
+    if(!blink){ctx.strokeStyle='rgba(111,227,255,.85)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(p.x,p.y,34+Math.sin(time*10)*2,0,7);ctx.stroke();ctx.fillStyle='rgba(111,227,255,.12)';ctx.fill()}
+  }
+}
+function drawMissile(m){
+  ctx.save();ctx.translate(m.x,m.y);ctx.rotate(m.a);
+  // flame
+  ctx.fillStyle=Math.random()<.5?'#ffd166':'#ff8a3d';ctx.beginPath();ctx.moveTo(-10,-3);ctx.lineTo(-18-Math.random()*8,0);ctx.lineTo(-10,3);ctx.fill();
+  ctx.fillStyle='#3b3550';ctx.fillRect(-12,-4,4,8);
+  ctx.fillStyle='#e9e4f0';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(6,-3.5);ctx.lineTo(-10,-3.5);ctx.lineTo(-10,3.5);ctx.lineTo(6,3.5);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#ff4d3d';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(6,-3.5);ctx.lineTo(6,3.5);ctx.fill();
+  if(m.life<2&&Math.floor(m.life*10)%2){ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(0,0,5,0,7);ctx.fill()}
+  ctx.restore();
+}
+function drawStar(s){
+  const r=12+Math.sin(time*5+s.ph)*2;
+  ctx.save();ctx.translate(s.x,s.y);ctx.rotate(time*1.5+s.ph);
+  ctx.shadowColor='#ffd166';ctx.shadowBlur=16;ctx.fillStyle='#ffd166';ctx.beginPath();
+  for(let i=0;i<10;i++){const a=i*Math.PI/5-Math.PI/2,rr=i%2?r*.45:r;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}
+  ctx.closePath();ctx.fill();ctx.restore();
+}
+function drawShield(s){
+  ctx.save();ctx.translate(s.x,s.y);const k=1+Math.sin(time*6)*.1;ctx.scale(k,k);
+  ctx.shadowColor='#6fe3ff';ctx.shadowBlur=18;ctx.fillStyle='#6fe3ff';
+  ctx.beginPath();ctx.moveTo(0,-15);ctx.lineTo(13,-8);ctx.lineTo(10,8);ctx.lineTo(0,16);ctx.lineTo(-10,8);ctx.lineTo(-13,-8);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#1d1438';ctx.font='bold 14px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('◆',0,1);
+  ctx.restore();
+}
+function drawCloud(c,ox,oy){
+  const x=c.x-ox,y=c.y-oy;
+  if(x<-250||x>W+250||y<-200||y>H+200)return;
+  ctx.fillStyle=`rgba(255,${200+c.d*40|0},${200+c.d*30|0},${.18+c.d*.25})`;
+  ctx.beginPath();
+  ctx.ellipse(x,y,70*c.s,26*c.s,0,0,7);ctx.ellipse(x-40*c.s,y+6*c.s,40*c.s,20*c.s,0,0,7);ctx.ellipse(x+30*c.s,y-12*c.s,44*c.s,26*c.s,0,0,7);
+  ctx.fill();
+}
+function draw(){
+  // sky
+  const g=ctx.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#2a1a5e');g.addColorStop(.55,'#b8446b');g.addColorStop(1,'#ff9a52');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  // sun
+  const sg=ctx.createRadialGradient(W*.78,H*.82,10,W*.78,H*.82,H*.5);
+  sg.addColorStop(0,'rgba(255,220,140,.55)');sg.addColorStop(1,'rgba(255,220,140,0)');
+  ctx.fillStyle=sg;ctx.fillRect(0,0,W,H);
+  const sx=(Math.random()-.5)*shake,sy=(Math.random()-.5)*shake;
+  // far clouds (parallax)
+  for(const c of clouds)if(c.d<.6)drawCloud(c,camX*c.d-W/2,camY*c.d-H/2);
+  ctx.save();ctx.translate(W/2-camX+sx,H/2-camY+sy);
+  for(const q of parts){const k=q.life/q.max;ctx.globalAlpha=Math.max(0,k);ctx.fillStyle=q.c;ctx.beginPath();ctx.arc(q.x,q.y,q.fire?q.r*k+1:q.r,0,7);ctx.fill()}
+  ctx.globalAlpha=1;
+  for(const s of stars)drawStar(s);
+  for(const s of shields)drawShield(s);
+  for(const m of missiles)drawMissile(m);
+  if(state!=='over')drawPlane(plane);
+  ctx.font='400 22px "Black Han Sans",sans-serif';ctx.textAlign='center';
+  for(const t of texts){ctx.globalAlpha=Math.max(0,t.life);ctx.fillStyle='#fff8ec';ctx.fillText(t.t,t.x,t.y-(1-t.life)*40)}
+  ctx.globalAlpha=1;
+  ctx.restore();
+  // near clouds
+  for(const c of clouds)if(c.d>=.6)drawCloud(c,camX*c.d-W/2,camY*c.d-H/2);
+  // offscreen missile arrows
+  for(const m of missiles){
+    const x=m.x-camX+W/2,y=m.y-camY+H/2;
+    if(x>0&&x<W&&y>0&&y<H)continue;
+    const a=Math.atan2(y-H/2,x-W/2),pad=26;
+    const ex=Math.max(pad,Math.min(W-pad,x)),ey=Math.max(pad+50,Math.min(H-pad,y));
+    const d=Math.hypot(m.x-plane.x,m.y-plane.y);
+    ctx.save();ctx.translate(ex,ey);ctx.rotate(a);ctx.globalAlpha=Math.max(.35,1-d/1400);
+    ctx.fillStyle='#ff4d3d';ctx.beginPath();ctx.moveTo(12,0);ctx.lineTo(-8,-8);ctx.lineTo(-4,0);ctx.lineTo(-8,8);ctx.closePath();ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ---- loop ----
+let last=performance.now();
+function loop(now){
+  let dt=Math.min(.033,(now-last)/1000);last=now;
+  if(state==='play'||state==='over'||state==='menu'){
+    if(state==='menu'){plane.a+=dt*.5;plane.x+=Math.cos(plane.a)*200*dt;plane.y+=Math.sin(plane.a)*200*dt;camX=plane.x;camY=plane.y;
+      if(Math.random()<.5)parts.push({x:plane.x-Math.cos(plane.a)*18,y:plane.y-Math.sin(plane.a)*18,vx:0,vy:0,life:.6,max:.6,r:3,c:'rgba(255,255,255,.5)'});
+      for(const q of parts){q.life-=dt}parts=parts.filter(q=>q.life>0)}
+    else update(dt);
+    for(const t of texts)t.life-=dt*1.2;
+    for(let i=texts.length-1;i>=0;i--)if(texts[i].life<=0)texts.splice(i,1);
+  }
+  $('score').textContent=Math.floor(score);
+  $('mcount').textContent=state==='play'?`추적 미사일 ${missiles.length}기`:'';
+  const sb=$('shieldBar');sb.style.display=plane.shield>0&&state==='play'?'block':'none';$('shieldFill').style.width=(plane.shield/5*100)+'%';
+  $('pauseBtn').style.display=state==='play'?'block':'none';
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,556 @@
+<meta charset="utf-8">
+<title>새벽 낚시</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: a wide pier scene centred in the window with a slim status strip above; shop, logbook and catch cards slide over the scene. Single dark look by choice. */
+:root{
+  --ink:#081226;
+  --hull:#e8eef7;
+  --muted:#a9b6c8;
+  --amber:#ffc857;
+  --dawn:#ff9a4a;
+  --good:#5fe0a0;
+  --bad:#ff4d6d;
+  --line:rgba(232,238,247,0.16);
+  --display:"Black Han Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Consolas,monospace;
+  color-scheme:dark;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#1d3157 0%,var(--ink) 65%);background-color:var(--ink);color:var(--hull);font-family:var(--body);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.strip{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font:700 .8rem var(--mono);color:var(--muted)}
+.strip b{color:var(--hull);font-size:1.05rem}
+.strip .sp{flex:1}
+.strip button{font:600 .8rem var(--body);background:rgba(8,18,38,.5);color:var(--hull);border:1px solid var(--line);border-radius:4px;padding:.35em .75em;cursor:pointer}
+#stage{position:relative;border-radius:10px;overflow:hidden;box-shadow:0 0 0 1px var(--line),0 24px 60px rgba(0,0,0,.5);font-size:16px}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
+#hint{position:absolute;left:50%;bottom:.8em;transform:translateX(-50%);font:600 .85em var(--body);color:var(--hull);background:rgba(8,18,38,.6);padding:.35em .9em;border-radius:999px;white-space:nowrap;pointer-events:none}
+.ov{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:.9em;padding:1.6em 2em;background:linear-gradient(90deg,rgba(8,18,38,.94),rgba(8,18,38,.78));overflow:auto}
+.ov > *{max-width:34em}
+.eyebrow{font:700 .72em/1.2 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--amber);margin:0}
+h1,h2{font-family:var(--display);font-weight:400;margin:0;line-height:1.03;text-wrap:balance}
+h1{font-size:3em}
+h1 span{color:var(--dawn)}
+h2{font-size:2.2em}
+.lead{margin:0;color:var(--muted);line-height:1.6;font-size:.95em}
+.keys{display:grid;grid-template-columns:auto 1fr;gap:.4em 1.2em;margin:0;font-size:.85em;padding:.8em 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.keys dt{font-weight:600}.keys dd{margin:0;color:var(--muted)}
+.row{display:flex;align-items:center;gap:.8em;flex-wrap:wrap}
+.go{font-family:var(--display);font-size:1.3em;background:var(--amber);color:var(--ink);border:0;padding:.5em 1.6em .45em;border-radius:3px;cursor:pointer;clip-path:polygon(0 0,92% 0,100% 50%,92% 100%,0 100%)}
+.go:hover{background:var(--dawn)}
+.ghost{font:600 .85em var(--body);background:transparent;color:var(--hull);border:1px solid var(--line);padding:.6em 1em;border-radius:3px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--hull);outline-offset:3px}
+.best{font:400 .8em var(--mono);color:var(--muted);margin:0}
+.best strong{color:var(--hull)}
+.shop{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6em}
+.item{display:flex;flex-direction:column;gap:.25em;text-align:left;padding:.8em;background:rgba(232,238,247,.05);border:1px solid var(--line);border-radius:6px;color:var(--hull);font-family:var(--body);cursor:pointer;min-width:0}
+.item b{font-size:.95em}
+.item small{color:var(--muted);font-size:.78em;line-height:1.4}
+.item .price{font:700 .8em var(--mono);color:var(--amber)}
+.item.own{border-color:var(--good)}
+.item.own .price{color:var(--good)}
+.item:disabled{opacity:.45;cursor:default}
+.dex{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5em}
+.dex div{display:flex;flex-direction:column;align-items:center;gap:.2em;padding:.5em .3em;background:rgba(232,238,247,.05);border:1px solid var(--line);border-radius:6px;min-width:0;text-align:center}
+.dex canvas{width:100%;height:auto;aspect-ratio:2/1;cursor:default}
+.dex b{font-size:.78em}
+.dex small{font:400 .68em var(--mono);color:var(--muted)}
+.catch{display:flex;gap:1.2em;align-items:center;flex-wrap:wrap}
+.catch canvas{width:12em;height:6em;cursor:default}
+.stat{font:700 1.4em var(--mono);font-variant-numeric:tabular-nums}
+.tag{font:700 .72em var(--mono);letter-spacing:.12em;color:var(--ink);background:var(--amber);padding:.3em .6em;border-radius:2px;align-self:flex-start}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8em;margin:0}
+.stats div{display:flex;flex-direction:column;gap:.3em;min-width:0}
+.stats dt{font:700 .68em var(--mono);letter-spacing:.12em;color:var(--muted)}
+.stats dd{margin:0;font:700 1.3em var(--mono);font-variant-numeric:tabular-nums}
+@media (max-width:560px){.dex{grid-template-columns:repeat(3,minmax(0,1fr))}.shop{grid-template-columns:1fr}}
+</style>
+
+<div class="strip" id="strip">
+  <span>시각 <b id="sClock">04:40</b></span>
+  <span>지갑 <b id="sMoney">₩0</b></span>
+  <span>어획 <b id="sCount">0</b></span>
+  <span class="sp"></span>
+  <button id="dexBtn">도감</button><button id="shopBtn">상점</button><button id="pauseBtn" aria-label="일시정지">II</button>
+</div>
+<div id="stage">
+  <canvas id="cv" aria-label="부두 낚시 장면"></canvas>
+  <div id="hint">눌러서 던질 힘을 모으세요</div>
+
+  <section class="ov" id="ovTitle">
+    <p class="eyebrow">비행대 숙소 앞 방파제 · 04:40 ~ 07:40</p>
+    <h1>새벽 <span>낚시</span></h1>
+    <p class="lead">출근 전 세 시간, 방파제 끝에서 낚싯대를 드리웁니다. 밤에는 갈치와 붕장어가, 해 뜰 무렵에는 감성돔이, 아침에는 큰 방어가 올라옵니다. 잡은 고기를 팔아 미끼와 장비를 사고 도감을 채우세요.</p>
+    <dl class="keys">
+      <dt>던지기</dt><dd>누르고 있다가 놓기 (게이지가 높을 때 놓으면 멀리, 멀수록 큰 물고기)</dd>
+      <dt>챔질</dt><dd>찌가 쑥 잠기는 순간 누르기 (톡톡 건드릴 때 누르면 놓침)</dd>
+      <dt>릴 감기</dt><dd>누르고 있으면 감고, 떼면 풀림. 장력이 빨간 칸에 닿으면 줄이 끊어짐</dd>
+      <dt>조작</dt><dd>마우스, 화면 터치, Space 모두 같은 한 버튼</dd>
+    </dl>
+    <div class="row"><button class="go" id="startBtn">방파제로</button><p class="best">최고 수입 <strong id="bestTitle">₩0</strong></p></div>
+  </section>
+
+  <section class="ov" id="ovShop" hidden>
+    <p class="eyebrow">방파제 입구 낚시방</p>
+    <h2>상점</h2>
+    <div class="shop" id="shopList"></div>
+    <div class="row"><button class="go" id="shopClose">낚시 계속</button></div>
+  </section>
+
+  <section class="ov" id="ovDex" hidden>
+    <p class="eyebrow">어종 도감</p>
+    <h2 id="dexTitle">도감</h2>
+    <div class="dex" id="dexList"></div>
+    <div class="row"><button class="go" id="dexClose">닫기</button></div>
+  </section>
+
+  <section class="ov" id="ovCatch" hidden>
+    <p class="eyebrow" id="cEyebrow">낚았습니다</p>
+    <h2 id="cName">고등어</h2>
+    <span class="tag" id="cNew" hidden>새 어종</span>
+    <div class="catch"><canvas id="cFish" width="240" height="120"></canvas>
+      <div><div class="stat" id="cKg">0.5 kg</div><div class="best" id="cPrice"></div></div></div>
+    <p class="lead" id="cNote"></p>
+    <div class="row"><button class="go" id="cClose">계속</button></div>
+  </section>
+
+  <section class="ov" id="ovPause" hidden>
+    <p class="eyebrow">잠시 쉬는 중</p>
+    <h2>일시정지</h2>
+    <div class="row"><button class="go" id="resumeBtn">계속</button><button class="ghost" id="muteBtn">소리 끄기</button><button class="ghost" id="quitBtn">오늘은 여기까지</button></div>
+  </section>
+
+  <section class="ov" id="ovEnd" hidden>
+    <p class="eyebrow">07:40 · 출근 시간</p>
+    <h2>오늘의 조과</h2>
+    <span class="tag" id="eRecord" hidden>최고 수입</span>
+    <dl class="stats">
+      <div><dt>수입</dt><dd id="eMoney">₩0</dd></div>
+      <div><dt>마릿수</dt><dd id="eCount">0</dd></div>
+      <div><dt>가장 큰 고기</dt><dd id="eBig">-</dd></div>
+    </dl>
+    <p class="lead" id="eNote"></p>
+    <p class="best">최고 수입 <strong id="bestEnd">₩0</strong></p>
+    <div class="row"><button class="go" id="againBtn">내일 새벽 다시</button><button class="ghost" id="endDex">도감 보기</button></div>
+  </section>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const W = 640, H = 400, HZ = 168, TAU = Math.PI * 2;
+const stage = $('stage'), cv = $('cv'), ctx = cv.getContext('2d');
+const rand = (a, b) => a + Math.random() * (b - a);
+const won = n => '₩' + Math.round(n).toLocaleString();
+
+/* ---------- data ---------- */
+const FISH = [
+  { id: 'goby', name: '망둥어', zone: [0, 1], time: [0, 1, 2], rare: 30, str: 0.25, kg: [0.05, 0.2], price: 3000, col: '#8a7a5a', note: '방파제 바로 앞 모래 바닥에 삽니다. 초보 낚시꾼의 첫 손님.' },
+  { id: 'rockfish', name: '볼락', zone: [0, 1], time: [0, 1], rare: 22, str: 0.35, kg: [0.1, 0.4], price: 12000, col: '#7a5a46', note: '눈이 큰 밤 물고기. 해가 뜨면 바위 틈으로 숨습니다.' },
+  { id: 'greenling', name: '노래미', zone: [0, 1], time: [1, 2], rare: 20, str: 0.4, kg: [0.2, 0.8], price: 9000, col: '#7a6a3a', note: '해초 사이에서 미끼를 툭 채 갑니다.' },
+  { id: 'mackerel', name: '고등어', zone: [1, 2], time: [1, 2], rare: 20, str: 0.5, kg: [0.3, 0.9], price: 8000, col: '#3a6a8a', note: '떼로 몰려다녀서 한 마리 잡히면 연달아 올라옵니다.' },
+  { id: 'scad', name: '전갱이', zone: [1], time: [1, 2], rare: 18, str: 0.45, kg: [0.15, 0.5], price: 10000, col: '#7a9aaa', note: '꼬리 쪽 단단한 비늘이 특징입니다.' },
+  { id: 'hairtail', name: '갈치', zone: [1, 2], time: [0], rare: 14, str: 0.5, kg: [0.4, 1.5], price: 20000, col: '#c8d0dc', eel: true, note: '은빛 칼처럼 서서 헤엄칩니다. 해 뜨기 전에만 올라옵니다.' },
+  { id: 'conger', name: '붕장어', zone: [0, 1], time: [0], rare: 12, str: 0.6, kg: [0.5, 2], price: 15000, col: '#5a4a3a', eel: true, note: '밤에 바닥을 기어 다닙니다. 줄을 감아 버티는 힘이 셉니다.' },
+  { id: 'jacopever', name: '우럭', zone: [1, 2], time: [0, 1, 2], rare: 12, str: 0.6, kg: [0.5, 2.5], price: 18000, col: '#4a4038', note: '바위 바닥의 터줏대감. 큰 놈은 꽤 무겁습니다.' },
+  { id: 'blackbream', name: '감성돔', zone: [1, 2], time: [1], rare: 7, str: 0.75, kg: [0.8, 3], price: 35000, col: '#3a4048', note: '해 뜰 무렵 잠깐 입질합니다. 방파제 낚시꾼의 목표.' },
+  { id: 'seabass', name: '농어', zone: [2], time: [1, 2], rare: 6, str: 0.8, kg: [1.5, 6], price: 25000, col: '#8a9aa8', note: '먼 곳에서 바늘을 털어내려고 수면 위로 뜁니다.' },
+  { id: 'redbream', name: '참돔', zone: [2], time: [1, 2], rare: 4, str: 0.85, kg: [1, 5], price: 45000, col: '#d86a6a', note: '바다의 여왕. 분홍빛 몸에 파란 점이 박혀 있습니다.' },
+  { id: 'yellowtail', name: '방어', zone: [2], time: [2], rare: 2.2, str: 1.0, kg: [4, 12], price: 30000, col: '#6a8aa8', note: '아침 먼바다를 도는 대물. 끝까지 힘을 아껴야 합니다.' }
+];
+const SHOP = [
+  { id: 'worm', kind: 'bait', name: '갯지렁이', desc: '입질이 빨라지고 귀한 고기가 조금 더 붙습니다.', price: 20000 },
+  { id: 'shrimp', kind: 'bait', name: '살아 있는 새우', desc: '힘센 큰 고기가 훨씬 잘 붙습니다.', price: 60000 },
+  { id: 'line', kind: 'gear', name: '튼튼한 낚싯줄', desc: '줄이 끊어지는 장력 한계가 30% 높아집니다.', price: 40000 },
+  { id: 'reel', kind: 'gear', name: '고급 릴', desc: '릴 감는 속도가 40% 빨라집니다.', price: 50000 }
+];
+
+/* ---------- save ---------- */
+const KEY = 'dawn-fishing-v1';
+let save = { dex: {}, best: 0 };
+try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.dex) save = s; } catch (e) {}
+const persist = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch (e) {} };
+
+/* ---------- state ---------- */
+let state = 'title', G = null, holding = false;
+const START_MIN = 4 * 60 + 40, END_MIN = 7 * 60 + 40, SEC_PER_MIN = 3;
+function newDay() {
+  G = { min: START_MIN, money: 0, count: 0, big: null, bait: null, own: {}, phase: 'idle', charge: 0, chargeDir: 1, cast: null, fish: null, nibbles: 0, wait: 0, biteT: 0, fight: null, ripples: [], splashes: [], msg: '' };
+}
+const timeIdx = () => G.min < 5 * 60 + 30 ? 0 : G.min < 6 * 60 + 30 ? 1 : 2;
+const clockStr = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+
+/* ---------- audio ---------- */
+let AC = null, muted = false, reelNode = null;
+function initAudio() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume(); } catch (e) { AC = null; } }
+function tone(f, d, type, v, f2) {
+  if (!AC || muted) return;
+  const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || 'triangle'; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + d);
+  g.gain.setValueAtTime(v, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + 0.02);
+}
+const sfx = {
+  cast() { tone(900, 0.35, 'sine', 0.05, 300); },
+  plop() { tone(220, 0.15, 'sine', 0.12, 90); },
+  nibble() { tone(500, 0.05, 'square', 0.03); },
+  bite() { tone(700, 0.12, 'square', 0.08); setTimeout(() => tone(900, 0.12, 'square', 0.08), 110); },
+  click() { tone(1500, 0.02, 'square', 0.025); },
+  snap() { tone(1200, 0.25, 'sawtooth', 0.08, 200); },
+  miss() { tone(300, 0.3, 'triangle', 0.08, 150); },
+  catch() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.16, 'triangle', 0.1), i * 80)); },
+  buy() { tone(880, 0.08, 'triangle', 0.1); setTimeout(() => tone(1320, 0.12, 'triangle', 0.1), 80); }
+};
+
+/* ---------- fishing logic ---------- */
+function chooseFish(zone) {
+  const ti = timeIdx();
+  const pool = FISH.filter(f => f.zone.includes(zone) && f.time.includes(ti));
+  const wts = pool.map(f => {
+    let w = f.rare;
+    if (G.bait === 'worm') w = Math.pow(w, 0.8);
+    if (G.bait === 'shrimp' && f.str >= 0.6) w *= 2.6;
+    return w;
+  });
+  let r = Math.random() * wts.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < pool.length; i++) { r -= wts[i]; if (r <= 0) return pool[i]; }
+  return pool[0];
+}
+function doCast() {
+  const p = G.charge;
+  const dist = 8 + p * 62;
+  G.cast = { dist, x0: 186, y0: 124, t: 0, dur: 0.6 + p * 0.5 };
+  G.phase = 'flying'; sfx.cast();
+}
+function landed() {
+  const zone = G.cast.dist < 28 ? 0 : G.cast.dist < 50 ? 1 : 2;
+  G.zone = zone; G.fish = chooseFish(zone);
+  G.phase = 'waiting'; G.nibbles = Math.floor(rand(0, 3)); G.wait = (G.bait === 'worm' ? rand(1.5, 4) : rand(2.5, 6.5)) / (G.bait === 'shrimp' ? 0.85 : 1);
+  G.splashes.push({ x: bobX(), t: 0.5 }); sfx.plop();
+}
+const bobX = () => 186 + (G.fight ? G.fight.d : G.cast.dist) * 6.4;
+function hookPress() {
+  if (G.phase === 'nibble') { G.phase = 'reset'; G.msg = '너무 빨랐습니다. 톡톡 건드릴 땐 기다리세요'; sfx.miss(); afterReset(); }
+  else if (G.phase === 'bite') {
+    const f = G.fish, kg = +(rand(f.kg[0], f.kg[1]) * (G.bait === 'shrimp' ? 1.15 : 1)).toFixed(2);
+    const big = (kg - f.kg[0]) / (f.kg[1] - f.kg[0] + 0.001);
+    G.fight = { d: G.cast.dist, tension: 0.2, stamina: 1, kg, power: f.str * (0.75 + big * 0.5), burst: 0, burstT: rand(1, 3), sway: 0 };
+    G.phase = 'fight'; G.msg = ''; sfx.bite();
+  } else if (G.phase === 'waiting') { G.phase = 'reset'; G.msg = '아직 입질이 없습니다'; afterReset(); }
+}
+function afterReset() { G.resetT = 1.4; }
+function landFish() {
+  const f = G.fish, kg = G.fight.kg, price = Math.round(f.price * kg / 100) * 100 + 500;
+  const prev = save.dex[f.id], isNew = !prev;
+  save.dex[f.id] = { n: (prev ? prev.n : 0) + 1, best: Math.max(prev ? prev.best : 0, kg) }; persist();
+  G.money += price; G.count++;
+  if (!G.big || kg > G.big.kg) G.big = { name: f.name, kg };
+  G.phase = 'idle'; G.fight = null;
+  sfx.catch(); hud();
+  $('cName').textContent = f.name; $('cNew').hidden = !isNew;
+  $('cEyebrow').textContent = `${clockStr(G.min)} · ${['가까운 물', '중간 물', '먼바다'][G.zone]}`;
+  $('cKg').textContent = kg.toFixed(2) + ' kg';
+  $('cPrice').textContent = `판매 ${won(price)}${prev && kg > prev.best ? ' · 개인 최대 크기' : ''}`;
+  $('cNote').textContent = f.note;
+  drawFish($('cFish').getContext('2d'), f, 240, 120, false);
+  state = 'card'; show('ovCatch'); $('cClose').focus();
+}
+
+function update(dt) {
+  if (G.phase !== 'fight') G.min += dt / SEC_PER_MIN; else G.min += dt / SEC_PER_MIN * 0.5;
+  if (G.min >= END_MIN && (G.phase === 'idle' || G.phase === 'waiting' || G.phase === 'reset')) { endDay(); return; }
+  const ph = G.phase;
+  if (ph === 'charge') { G.charge += G.chargeDir * dt * 0.9; if (G.charge >= 1) { G.charge = 1; G.chargeDir = -1; } if (G.charge <= 0) { G.charge = 0; G.chargeDir = 1; } }
+  else if (ph === 'flying') { G.cast.t += dt; if (G.cast.t >= G.cast.dur) landed(); }
+  else if (ph === 'waiting') {
+    G.wait -= dt;
+    if (G.wait <= 0) {
+      if (G.nibbles > 0) { G.nibbles--; G.phase = 'nibble'; G.nibT = 0.35; sfx.nibble(); }
+      else { G.phase = 'bite'; G.biteT = G.bait === 'worm' ? 0.75 : 0.6; sfx.bite(); }
+    }
+  }
+  else if (ph === 'nibble') { G.nibT -= dt; if (G.nibT <= 0) { G.phase = 'waiting'; G.wait = rand(0.8, 2); } }
+  else if (ph === 'bite') { G.biteT -= dt; if (G.biteT <= 0) { G.phase = 'reset'; G.msg = '놓쳤습니다. 찌가 잠길 때 바로 누르세요'; sfx.miss(); afterReset(); } }
+  else if (ph === 'reset') { G.resetT -= dt; if (G.resetT <= 0) { G.phase = 'idle'; G.msg = ''; } }
+  else if (ph === 'fight') {
+    const F = G.fight, limit = G.own.line ? 1.3 : 1, reel = (G.own.reel ? 1.4 : 1) * 7.5;
+    F.burstT -= dt;
+    if (F.burstT <= 0) { F.burst = rand(0.6, 1.4); F.burstT = rand(1.6, 3.6) * (0.6 + F.stamina * 0.6); }
+    F.burst = Math.max(0, F.burst - dt);
+    const pull = F.power * (0.35 + F.stamina * 0.65) * (F.burst > 0 ? 1.9 : 0.7);
+    if (holding) {
+      F.tension += (0.25 + pull * 0.95 - 0.35) * dt * 1.1;
+      F.d -= reel * (1 - Math.min(0.85, pull * 0.6)) * dt;
+      F.stamina = Math.max(0, F.stamina - (0.05 + F.tension * 0.1) * dt / F.power);
+      G.clickT = (G.clickT || 0) - dt; if (G.clickT <= 0) { G.clickT = 0.07; sfx.click(); }
+    } else {
+      F.tension = Math.max(0, F.tension - 0.9 * dt);
+      F.d += pull * 9 * dt;
+      F.stamina = Math.max(0, F.stamina - 0.015 * dt);
+    }
+    F.tension = Math.max(0, F.tension);
+    F.sway += dt * (1 + pull * 3);
+    if (F.tension >= limit) { G.phase = 'reset'; G.fight = null; G.msg = '줄이 끊어졌습니다! 장력이 빨간 칸에 닿으면 손을 떼세요'; sfx.snap(); afterReset(); }
+    else if (F.d >= 78) { G.phase = 'reset'; G.fight = null; G.msg = '줄이 다 풀려 고기가 도망갔습니다'; sfx.miss(); afterReset(); }
+    else if (F.d <= 2) landFish();
+  }
+  for (const r of G.ripples) r.t -= dt; G.ripples = G.ripples.filter(r => r.t > 0);
+  for (const s of G.splashes) s.t -= dt; G.splashes = G.splashes.filter(s => s.t > 0);
+  if ((ph === 'waiting' || ph === 'nibble' || ph === 'bite') && Math.random() < dt * 1.2) G.ripples.push({ x: bobX(), t: 1.2 });
+  hud();
+}
+
+/* ---------- drawing ---------- */
+const lerp = (a, b, t) => a + (b - a) * t;
+const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const mixC = (a, b, t) => { const A = hex(a), B = hex(b); return `rgb(${A.map((v, i) => Math.round(lerp(v, B[i], t))).join(',')})`; };
+function skyAt(k) {
+  const keys = [[0, '#0b1430', '#23305a'], [0.35, '#2c2a5c', '#c86a6a'], [0.55, '#4a4a86', '#ffa06a'], [1, '#5c9ed6', '#ffe2b8']];
+  let i = 0; while (i < keys.length - 2 && k > keys[i + 1][0]) i++;
+  const a = keys[i], b = keys[i + 1], t = Math.max(0, Math.min(1, (k - a[0]) / (b[0] - a[0])));
+  return [mixC(a[1], b[1], t), mixC(a[2], b[2], t)];
+}
+const stars = Array.from({ length: 60 }, () => [Math.random() * W, Math.random() * HZ * 0.8, Math.random()]);
+function drawFish(c, f, w, h, shadow) {
+  c.clearRect(0, 0, w, h);
+  c.save(); c.translate(w / 2, h / 2);
+  const L = f.eel ? w * 0.42 : w * 0.34, T = f.eel ? h * 0.1 : h * 0.24;
+  c.fillStyle = shadow ? 'rgba(10,20,30,0.75)' : f.col;
+  c.beginPath(); c.ellipse(0, 0, L, T, 0, 0, TAU); c.fill();
+  c.beginPath(); c.moveTo(L * 0.85, 0); c.lineTo(L * 1.25, -T * (f.eel ? 1.2 : 1.1)); c.lineTo(L * 1.25, T * (f.eel ? 1.2 : 1.1)); c.closePath(); c.fill();
+  if (!shadow) {
+    c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.ellipse(-L * 0.1, -T * 0.35, L * 0.75, T * 0.35, 0, 0, TAU); c.fill();
+    c.beginPath(); c.moveTo(-L * 0.2, -T * 0.9); c.lineTo(L * 0.3, -T * 1.5); c.lineTo(L * 0.5, -T * 0.8); c.closePath(); c.fillStyle = f.col; c.fill();
+    c.fillStyle = '#fff'; c.beginPath(); c.arc(-L * 0.72, -T * 0.2, T * 0.22, 0, TAU); c.fill();
+    c.fillStyle = '#111'; c.beginPath(); c.arc(-L * 0.74, -T * 0.2, T * 0.12, 0, TAU); c.fill();
+    if (f.id === 'redbream') { c.fillStyle = '#5cc8ff'; for (let i = 0; i < 9; i++) { c.beginPath(); c.arc(-L * 0.4 + (i % 5) * L * 0.25, -T * 0.4 + Math.floor(i / 5) * T * 0.5, 2, 0, TAU); c.fill(); } }
+    if (f.id === 'mackerel') { c.strokeStyle = 'rgba(20,40,60,0.6)'; c.lineWidth = 2; for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(-L * 0.3 + i * L * 0.22, -T * 0.9); c.lineTo(-L * 0.4 + i * L * 0.22, -T * 0.1); c.stroke(); } }
+  }
+  c.restore();
+}
+const fishShadow = document.createElement('canvas'); fishShadow.width = 120; fishShadow.height = 60;
+function draw(dt) {
+  const k = G ? (G.min - START_MIN) / (END_MIN - START_MIN) : 0.4 + Math.sin(performance.now() / 8000) * 0.1;
+  const [top, hor] = skyAt(k);
+  const g = ctx.createLinearGradient(0, 0, 0, HZ); g.addColorStop(0, top); g.addColorStop(1, hor);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, HZ);
+  const starA = Math.max(0, 1 - k * 3);
+  if (starA > 0) { for (const s of stars) { ctx.fillStyle = `rgba(255,255,255,${starA * (0.4 + 0.6 * s[2])})`; ctx.fillRect(s[0], s[1], 1.5, 1.5); } }
+  // sun
+  const sunY = lerp(HZ + 40, 40, Math.max(0, Math.min(1, (k - 0.3) / 0.7))), sunX = 520;
+  const sg = ctx.createRadialGradient(sunX, sunY, 0, sunX, sunY, 120); sg.addColorStop(0, 'rgba(255,230,180,0.9)'); sg.addColorStop(0.15, 'rgba(255,200,130,0.5)'); sg.addColorStop(1, 'rgba(255,170,100,0)');
+  ctx.fillStyle = sg; ctx.fillRect(0, 0, W, HZ);
+  ctx.fillStyle = '#fff2d6'; ctx.beginPath(); ctx.arc(sunX, sunY, 16, 0, TAU); ctx.fill();
+  // distant hills
+  ctx.fillStyle = mixC('#141a30', '#4a5a6a', k); ctx.beginPath(); ctx.moveTo(300, HZ);
+  for (let x = 300; x <= W; x += 20) ctx.lineTo(x, HZ - 10 - Math.sin(x * 0.03) * 6 - Math.sin(x * 0.011) * 10); ctx.lineTo(W, HZ); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.0)';
+  // sea
+  const sea = ctx.createLinearGradient(0, HZ, 0, H); sea.addColorStop(0, mixC('#1a2a48', '#4a7aa0', k)); sea.addColorStop(1, mixC('#060c1c', '#123a5a', k));
+  ctx.fillStyle = sea; ctx.fillRect(0, HZ, W, H - HZ);
+  // sun reflection
+  if (sunY < HZ + 10) { ctx.fillStyle = `rgba(255,210,150,${0.25 + k * 0.2})`; const tt = performance.now() / 600; for (let i = 0; i < 18; i++) { const y = HZ + 4 + i * 6, w = 40 - i * 1.5 + Math.sin(tt + i) * 6; ctx.fillRect(sunX - w / 2 + Math.sin(tt * 1.3 + i) * 4, y, w, 2); } }
+  ctx.strokeStyle = 'rgba(200,230,255,0.08)'; ctx.lineWidth = 1;
+  const tw = performance.now() / 1000;
+  for (let i = 0; i < 40; i++) { const y = HZ + 8 + (i * 37 % (H - HZ - 10)), x = (i * 97 + tw * 10 * (1 + i % 3)) % (W + 40) - 20; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14 + (i % 4) * 4, y); ctx.stroke(); }
+  // pier
+  ctx.fillStyle = '#2a2118'; for (let x = 10; x < 180; x += 34) ctx.fillRect(x, 212, 8, H - 212);
+  ctx.fillStyle = '#5a4630'; ctx.fillRect(0, 200, 190, 14);
+  ctx.fillStyle = '#3f3122'; ctx.fillRect(0, 212, 190, 4);
+  for (let x = 0; x < 190; x += 18) { ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.fillRect(x, 200, 1, 14); }
+  // lamp post
+  ctx.fillStyle = '#1d2230'; ctx.fillRect(22, 120, 4, 80); ctx.fillRect(22, 120, 16, 3);
+  const lampA = Math.max(0, 1 - k * 1.6);
+  if (lampA > 0) { const lg = ctx.createRadialGradient(36, 126, 0, 36, 126, 60); lg.addColorStop(0, `rgba(255,210,140,${0.6 * lampA})`); lg.addColorStop(1, 'rgba(255,210,140,0)'); ctx.fillStyle = lg; ctx.fillRect(0, 70, 100, 140); }
+  ctx.fillStyle = lampA > 0 ? '#ffd88a' : '#555'; ctx.fillRect(33, 123, 7, 5);
+  // angler
+  const ang = mixC('#0c1020', '#2a3040', k);
+  ctx.fillStyle = ang;
+  ctx.fillRect(132, 164, 18, 36); // body
+  ctx.beginPath(); ctx.arc(141, 155, 9, 0, TAU); ctx.fill();
+  ctx.fillRect(130, 145, 22, 4); ctx.fillRect(134, 139, 14, 7); // hat
+  ctx.fillRect(126, 196, 10, 4); ctx.fillRect(146, 196, 10, 4);
+  // bucket
+  ctx.fillStyle = '#7a8a9a'; ctx.fillRect(104, 186, 16, 14);
+  // rod
+  let tipX = 186, tipY = 124;
+  if (G && G.phase === 'charge') { const a = -0.3 - G.charge * 1.1; tipX = 150 + Math.cos(a - 1.2) * 58; tipY = 170 + Math.sin(a - 1.2) * 58; }
+  const bend = G && G.fight ? G.fight.tension * 18 : 0;
+  ctx.strokeStyle = '#d9c9a0'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(150, 172); ctx.quadraticCurveTo(170, 140 + bend * 0.5, tipX, tipY + bend); ctx.stroke();
+  tipY += bend;
+  // line + bobber
+  if (G && ['flying', 'waiting', 'nibble', 'bite', 'fight'].includes(G.phase)) {
+    let bx, by;
+    if (G.phase === 'flying') {
+      const c = G.cast, u = c.t / c.dur, ex = 186 + c.dist * 6.4;
+      bx = lerp(tipX, ex, u); by = lerp(tipY, HZ + 28, u) - Math.sin(u * Math.PI) * (60 + c.dist);
+    } else {
+      bx = bobX(); by = HZ + 28 + Math.sin(tw * 2) * 1.5;
+      if (G.phase === 'nibble') by += 3 + Math.sin(tw * 40) * 2;
+      if (G.phase === 'bite') by += 9;
+      if (G.phase === 'fight') { bx += Math.sin(G.fight.sway) * 10; by += 6; }
+    }
+    ctx.strokeStyle = 'rgba(235,240,245,0.7)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(tipX, tipY);
+    const sag = G.phase === 'fight' ? (1 - G.fight.tension) * 30 : 40;
+    ctx.quadraticCurveTo((tipX + bx) / 2, Math.max(tipY, by) + sag, bx, by); ctx.stroke();
+    if (G.phase !== 'fight' && G.phase !== 'bite') {
+      ctx.fillStyle = '#ff4d3a'; ctx.beginPath(); ctx.arc(bx, by - 3, 4, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#f4f1ea'; ctx.beginPath(); ctx.arc(bx, by - 3, 4, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#ffe680'; ctx.fillRect(bx - 0.5, by - 12, 1.5, 6);
+    }
+    if (G.phase === 'bite') { ctx.fillStyle = '#ffc857'; ctx.font = `400 26px "Black Han Sans", sans-serif`; ctx.textAlign = 'center'; ctx.fillText('!', bx, by - 22); }
+    if (G.phase === 'fight') {
+      drawFish(fishShadow.getContext('2d'), G.fish, 120, 60, true);
+      const s = 0.5 + Math.min(1, G.fight.kg / 6) * 0.7;
+      ctx.save(); ctx.globalAlpha = 0.8; ctx.translate(bx + Math.sin(G.fight.sway * 0.7) * 16, by + 34);
+      ctx.scale(s * (Math.cos(G.fight.sway * 0.5) > 0 ? 1 : -1), s); ctx.drawImage(fishShadow, -60, -30); ctx.restore();
+      if (G.fight.burst > 0) { ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(bx, by, 10 + Math.random() * 6, 0, TAU); ctx.stroke(); }
+    }
+  }
+  if (G) {
+    for (const r of G.ripples) { const a = r.t / 1.2; ctx.strokeStyle = `rgba(230,240,255,${a * 0.5})`; ctx.beginPath(); ctx.ellipse(r.x, HZ + 30, (1 - a) * 26 + 4, (1 - a) * 6 + 1, 0, 0, TAU); ctx.stroke(); }
+    for (const s of G.splashes) { const a = s.t / 0.5; ctx.fillStyle = `rgba(230,240,255,${a})`; for (let i = 0; i < 6; i++) ctx.fillRect(s.x + Math.cos(i) * (1 - a) * 18, HZ + 26 - Math.sin(i * 2 + 1) * (1 - a) * 18, 2, 2); }
+    // charge gauge
+    if (G.phase === 'charge') {
+      ctx.fillStyle = 'rgba(8,18,38,0.7)'; ctx.fillRect(170, 60, 16, 90);
+      const c = G.charge; ctx.fillStyle = `hsl(${40 - c * 10},95%,${55 + c * 10}%)`; ctx.fillRect(172, 62 + 86 * (1 - c), 12, 86 * c);
+      ctx.fillStyle = '#e8eef7'; ctx.font = `700 10px "Space Mono", monospace`; ctx.textAlign = 'center'; ctx.fillText(Math.round(8 + c * 62) + 'm', 178, 56);
+      ctx.fillStyle = 'rgba(255,255,255,0.4)'; ctx.fillRect(170, 62 + 86 * (1 - 20 / 62), 16, 1); ctx.fillRect(170, 62 + 86 * (1 - 42 / 62), 16, 1);
+    }
+    // tension gauge
+    if (G.phase === 'fight') {
+      const F = G.fight, limit = G.own.line ? 1.3 : 1, x = W - 46, y = 40, h = 180;
+      ctx.fillStyle = 'rgba(8,18,38,0.75)'; ctx.fillRect(x - 6, y - 24, 40, h + 60);
+      ctx.fillStyle = 'rgba(255,77,109,0.35)'; ctx.fillRect(x, y, 28, h * 0.18);
+      ctx.fillStyle = 'rgba(95,224,160,0.18)'; ctx.fillRect(x, y + h * 0.45, 28, h * 0.4);
+      const v = F.tension / limit; ctx.fillStyle = v > 0.82 ? '#ff4d6d' : v > 0.55 ? '#ffc857' : '#5fe0a0';
+      ctx.fillRect(x + 6, y + h * (1 - Math.min(1, v)), 16, h * Math.min(1, v));
+      ctx.strokeStyle = 'rgba(232,238,247,0.5)'; ctx.strokeRect(x, y, 28, h);
+      ctx.fillStyle = '#e8eef7'; ctx.font = `700 9px "Space Mono", monospace`; ctx.textAlign = 'center';
+      ctx.fillText('장력', x + 14, y - 8); ctx.fillText(Math.round(F.d) + 'm', x + 14, y + h + 16);
+      ctx.fillStyle = 'rgba(232,238,247,0.2)'; ctx.fillRect(x - 2, y + h + 24, 32, 5); ctx.fillStyle = '#ffc857'; ctx.fillRect(x - 2, y + h + 24, 32 * F.stamina, 5);
+    }
+  }
+}
+
+/* ---------- HUD & hint ---------- */
+const cache = {};
+const setText = (id, v) => { if (cache[id] !== v) { cache[id] = v; $(id).textContent = v; } };
+function hud() {
+  if (!G) return;
+  setText('sClock', clockStr(G.min)); setText('sMoney', won(G.money)); setText('sCount', String(G.count));
+  const hints = { idle: '눌러서 던질 힘을 모으세요', charge: '원하는 거리에서 놓으세요', flying: '…', waiting: '찌를 지켜보세요', nibble: '톡톡… 아직 기다리세요', bite: '지금 누르세요!', fight: holding ? '감는 중 · 장력이 빨개지면 떼세요' : '푸는 중 · 다시 눌러 감으세요', reset: G.msg || '…' };
+  setText('hint', G.msg && G.phase === 'reset' ? G.msg : hints[G.phase] || '');
+}
+
+/* ---------- input ---------- */
+function press() {
+  if (state !== 'play') return;
+  initAudio(); holding = true;
+  if (G.phase === 'idle') { G.phase = 'charge'; G.charge = 0; G.chargeDir = 1; }
+  else if (['waiting', 'nibble', 'bite'].includes(G.phase)) hookPress();
+}
+function release() {
+  holding = false;
+  if (state === 'play' && G.phase === 'charge') doCast();
+}
+cv.addEventListener('pointerdown', e => { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (_) {} press(); });
+cv.addEventListener('pointerup', release); cv.addEventListener('pointercancel', release);
+addEventListener('keydown', e => {
+  if (e.code === 'Space') {
+    e.preventDefault(); if (e.repeat) return;
+    if (state === 'play') press();
+    else if (state === 'card') closeCard();
+    else if (state === 'title' || state === 'end') startDay();
+  }
+  if (e.code === 'Escape' || e.code === 'KeyP') { if (state === 'play') pause(); else if (state === 'pause') resume(); }
+});
+addEventListener('keyup', e => { if (e.code === 'Space') release(); });
+addEventListener('blur', () => { holding = false; pause(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
+
+/* ---------- overlays ---------- */
+const OVS = ['ovTitle', 'ovShop', 'ovDex', 'ovCatch', 'ovPause', 'ovEnd'];
+function show(id) { OVS.forEach(o => $(o).hidden = o !== id); $('hint').hidden = id != null && id !== undefined; }
+let returnTo = 'play';
+function startDay() { initAudio(); newDay(); state = 'play'; show(null); hud(); }
+function pause() { if (state !== 'play') return; holding = false; state = 'pause'; show('ovPause'); }
+function resume() { state = 'play'; show(null); last = performance.now(); }
+function closeCard() { state = 'play'; show(null); last = performance.now(); }
+function endDay() {
+  state = 'end'; holding = false;
+  const rec = G.money > save.best; if (rec) { save.best = G.money; persist(); }
+  $('eMoney').textContent = won(G.money); $('eCount').textContent = G.count + '마리';
+  $('eBig').textContent = G.big ? `${G.big.name} ${G.big.kg.toFixed(1)}kg` : '-';
+  const known = Object.keys(save.dex).length;
+  $('eNote').textContent = `도감 ${known} / ${FISH.length}종. ${known < FISH.length ? '아직 못 잡은 고기는 다른 시간대나 다른 거리에서 노려 보세요.' : '모든 어종을 잡았습니다!'}`;
+  $('eRecord').hidden = !rec || !G.money; $('bestEnd').textContent = won(save.best); $('bestTitle').textContent = won(save.best);
+  show('ovEnd'); $('againBtn').focus();
+}
+function openShop() {
+  if (state !== 'play' || !['idle', 'reset'].includes(G.phase)) { if (state === 'play') setText('hint', '찌를 거둔 뒤에 상점에 갈 수 있습니다'); return; }
+  state = 'shop'; renderShop(); show('ovShop');
+}
+function renderShop() {
+  $('shopList').innerHTML = SHOP.map(s => {
+    const own = s.kind === 'bait' ? G.bait === s.id : G.own[s.id];
+    const can = !own && G.money >= s.price;
+    return `<button class="item ${own ? 'own' : ''}" data-id="${s.id}" ${own || !can ? 'disabled' : ''}><b>${s.name}</b><small>${s.desc}</small><span class="price">${own ? (s.kind === 'bait' ? '사용 중' : '보유 중') : won(s.price)}</span></button>`;
+  }).join('') + `<p class="best" style="grid-column:1/-1">지갑 <strong>${won(G.money)}</strong> · 미끼는 하나만 쓸 수 있고, 새 미끼를 사면 바뀝니다.</p>`;
+  $('shopList').querySelectorAll('.item').forEach(b => b.onclick = () => {
+    const s = SHOP.find(x => x.id === b.dataset.id); if (G.money < s.price) return;
+    G.money -= s.price; if (s.kind === 'bait') G.bait = s.id; else G.own[s.id] = true; sfx.buy(); hud(); renderShop();
+  });
+}
+function openDex(from) {
+  returnTo = from; if (from === 'play') { if (state !== 'play' || G.phase === 'fight' || G.phase === 'charge' || G.phase === 'flying') return; state = 'dex'; }
+  const known = Object.keys(save.dex).length;
+  $('dexTitle').textContent = `도감 ${known} / ${FISH.length}`;
+  $('dexList').innerHTML = FISH.map(f => `<div><canvas width="120" height="60" data-id="${f.id}"></canvas><b>${save.dex[f.id] ? f.name : '???'}</b><small>${save.dex[f.id] ? `최대 ${save.dex[f.id].best.toFixed(2)}kg · ${save.dex[f.id].n}마리` : ['밤', '해 뜰 녘', '아침'].filter((_, i) => f.time.includes(i)).join('·') + ' · ' + ['가까이', '중간', '멀리'].filter((_, i) => f.zone.includes(i)).join('·')}</small></div>`).join('');
+  $('dexList').querySelectorAll('canvas').forEach(c => drawFish(c.getContext('2d'), FISH.find(f => f.id === c.dataset.id), 120, 60, !save.dex[c.dataset.id]));
+  show('ovDex');
+}
+$('startBtn').onclick = startDay; $('againBtn').onclick = startDay;
+$('shopBtn').onclick = openShop; $('shopClose').onclick = () => { state = 'play'; show(null); last = performance.now(); };
+$('dexBtn').onclick = () => openDex('play'); $('endDex').onclick = () => openDex('end');
+$('dexClose').onclick = () => { if (returnTo === 'end') show('ovEnd'); else { state = 'play'; show(null); last = performance.now(); } };
+$('cClose').onclick = closeCard;
+$('pauseBtn').onclick = () => state === 'play' ? pause() : state === 'pause' && resume();
+$('resumeBtn').onclick = resume;
+$('quitBtn').onclick = () => { endDay(); };
+$('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? '소리 켜기' : '소리 끄기'; };
+$('bestTitle').textContent = won(save.best);
+
+/* ---------- layout & loop ---------- */
+function fit() {
+  const cs = getComputedStyle(document.body);
+  const aw = document.body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const ah = document.body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - $('strip').offsetHeight - 8;
+  let w = aw, h = w / 1.6; if (h > ah) { h = ah; w = h * 1.6; }
+  stage.style.width = w + 'px'; stage.style.height = h + 'px'; $('strip').style.width = w + 'px';
+  stage.style.fontSize = Math.max(10, Math.min(16, w / 640 * 16 + 2)) + 'px';
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const s = Math.min(cv.width / W, cv.height / H);
+  ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);
+}
+addEventListener('resize', fit); fit();
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === 'play') update(dt);
+  draw(dt);
+  requestAnimationFrame(frame);
+}
+show('ovTitle');
+requestAnimationFrame(frame);
+})();
+</script>
