@@ -1,0 +1,501 @@
+<title>엄마몰래 방탈출</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=Gowun+Dodum&display=swap">
+<style>
+/* Layout: one night bedroom scene, status bar above, inventory + message log below. Single dark look (it's night). */
+:root {
+  --night: #11162a;
+  --panel: #1c2340;
+  --line: #333d66;
+  --text: #ece8f4;
+  --muted: #9aa2c8;
+  --lamp: #f6c66a;
+  --danger: #ff6f6f;
+  --ok: #7fd8a4;
+  --display: "Do Hyeon", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --body: "Gowun Dodum", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--night); color: var(--text); font-family: var(--body); font-size: 15px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 16px 32px;
+}
+.wrap { max-width: 900px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: 2rem; margin: 0; color: var(--lamp); letter-spacing: .02em; }
+h1 small { font-family: var(--body); font-size: .85rem; color: var(--muted); margin-left: 8px; }
+.stats { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.meter { display: flex; align-items: center; gap: 8px; font-size: .85rem; color: var(--muted); }
+.bar { width: 140px; height: 12px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--lamp), var(--danger)); transition: width .4s; }
+.time { font-variant-numeric: tabular-nums; font-family: var(--display); font-size: 1.2rem; }
+
+.stage { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #000; }
+.stage svg { display: block; width: 100%; height: auto; }
+.hs { cursor: pointer; }
+.hs:hover > .glow, .hs:focus-visible > .glow { stroke: var(--lamp); stroke-width: 3; stroke-dasharray: 6 4; }
+.hs:focus { outline: none; }
+.glow { fill: transparent; stroke: transparent; }
+.dark-under { transition: opacity .3s; }
+
+.alert {
+  position: absolute; left: 50%; top: 12px; transform: translateX(-50%);
+  background: rgba(40, 10, 14, .92); border: 2px solid var(--danger); color: #ffd9d9;
+  font-family: var(--display); font-size: 1.3rem; padding: 8px 18px; border-radius: 8px;
+  animation: shake .3s infinite; white-space: nowrap; pointer-events: none;
+}
+@keyframes shake { 0%,100% { transform: translateX(-50%) } 50% { transform: translateX(calc(-50% + 3px)) } }
+.studying {
+  position: absolute; inset: 0; background: rgba(10, 12, 26, .72); display: flex; align-items: center; justify-content: center;
+  flex-direction: column; gap: 6px; font-family: var(--display); font-size: 1.6rem; color: var(--lamp); text-align: center;
+}
+.studying span { font-family: var(--body); font-size: .9rem; color: var(--muted); }
+
+.controls { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: stretch; }
+@media (max-width: 560px) { .controls { grid-template-columns: 1fr; } }
+.log {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-height: 64px;
+  line-height: 1.6; min-width: 0;
+}
+.log .who { color: var(--lamp); font-family: var(--display); margin-right: 6px; }
+.log .bad { color: var(--danger); }
+.log .good { color: var(--ok); }
+button {
+  font-family: var(--display); font-size: 1.15rem; border-radius: 8px; border: 2px solid var(--lamp);
+  background: transparent; color: var(--lamp); padding: 10px 18px; cursor: pointer;
+}
+button:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+button.on { background: var(--lamp); color: var(--night); }
+button.pretend { min-width: 180px; }
+.pretend kbd { font-family: var(--body); font-size: .75rem; opacity: .75; margin-left: 4px; }
+
+.inv { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.inv .label { font-size: .8rem; color: var(--muted); letter-spacing: .08em; margin-right: 4px; }
+.item {
+  font-size: .9rem; padding: 5px 10px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); cursor: pointer;
+}
+.item.note { border-style: dashed; }
+.item:hover { border-color: var(--lamp); }
+.empty { color: var(--muted); font-size: .85rem; }
+
+.modal { position: absolute; inset: 0; background: rgba(5, 6, 14, .78); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; width: min(340px, 100%); display: flex; flex-direction: column; gap: 14px; text-align: center; }
+.card h2 { font-family: var(--display); font-weight: 400; margin: 0; font-size: 1.5rem; color: var(--lamp); text-wrap: balance; }
+.card p { margin: 0; line-height: 1.6; color: var(--text); }
+.digits { display: flex; gap: 8px; justify-content: center; }
+.digit { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.digit button { padding: 2px 14px; font-size: 1rem; }
+.digit b { font-family: var(--display); font-size: 2.2rem; font-weight: 400; width: 52px; background: var(--night); border-radius: 6px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+.mom { opacity: 0; transition: opacity .3s; }
+.checking .mom { opacity: 1; }
+.checking .door-panel { transform: scaleX(.15); }
+.door-panel { transform-origin: 790px 0; transform-box: view-box; transition: transform .4s; }
+.window-open .pane { transform: translateY(-60px); }
+.pane { transition: transform .6s; }
+@media (prefers-reduced-motion: reduce) { .alert { animation: none; } .pane, .door-panel, .bar i { transition: none; } }
+.help { color: var(--muted); font-size: .85rem; line-height: 1.6; margin: 0; }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>엄마몰래 방탈출<small>밤 10시 · 2층 내 방</small></h1>
+    <div class="stats">
+      <div class="meter">엄마 의심<span class="bar"><i id="sus"></i></span><span id="susTxt">0%</span></div>
+      <div class="time" id="time">00:00</div>
+    </div>
+  </header>
+
+  <div class="stage" id="stage">
+    <svg viewBox="0 0 800 480" id="room" role="img" aria-label="밤의 침실">
+      <!-- wall & floor -->
+      <rect width="800" height="370" fill="#2a3152"/>
+      <rect y="370" width="800" height="110" fill="#4a3a33"/>
+      <g stroke="#3f312b" stroke-width="2">
+        <line x1="0" y1="400" x2="800" y2="400"/><line x1="0" y1="435" x2="800" y2="435"/>
+      </g>
+      <rect y="362" width="800" height="10" fill="#1f2542"/>
+      <!-- lamp glow -->
+      <radialGradient id="lg" cx="0.5" cy="0.5" r="0.5"><stop offset="0" stop-color="#f6c66a" stop-opacity=".35"/><stop offset="1" stop-color="#f6c66a" stop-opacity="0"/></radialGradient>
+      <circle cx="270" cy="270" r="160" fill="url(#lg)"/>
+
+      <!-- window -->
+      <g class="hs" data-id="window" tabindex="0" role="button" aria-label="창문">
+        <rect x="300" y="50" width="170" height="150" fill="#0a0f24"/>
+        <circle cx="430" cy="85" r="16" fill="#f3ecc8"/>
+        <circle cx="330" cy="80" r="1.6" fill="#fff"/><circle cx="370" cy="130" r="1.3" fill="#fff"/><circle cx="450" cy="150" r="1.4" fill="#fff"/><circle cx="395" cy="70" r="1" fill="#fff"/>
+        <g class="pane"><rect x="300" y="125" width="170" height="75" fill="#8fa3d8" fill-opacity=".18" stroke="#c9cfe6" stroke-width="5"/></g>
+        <rect x="300" y="50" width="170" height="150" fill="none" stroke="#c9cfe6" stroke-width="6"/>
+        <line x1="385" y1="50" x2="385" y2="125" stroke="#c9cfe6" stroke-width="5"/>
+        <rect x="374" y="118" width="22" height="16" rx="3" fill="#d7a43c" id="winLock"/>
+        <rect x="290" y="198" width="190" height="10" fill="#c9cfe6"/>
+        <rect class="glow" x="292" y="44" width="186" height="168" rx="4"/>
+      </g>
+
+      <!-- clock -->
+      <g class="hs" data-id="clock" tabindex="0" role="button" aria-label="벽시계">
+        <circle cx="560" cy="80" r="30" fill="#f3efe4" stroke="#6b4f3a" stroke-width="5"/>
+        <g stroke="#222" stroke-linecap="round">
+          <line x1="560" y1="80" x2="549.7" y2="93.4" stroke-width="4"/>
+          <line x1="560" y1="80" x2="537" y2="80" stroke-width="2.5"/>
+        </g>
+        <circle cx="560" cy="80" r="2.5" fill="#222"/>
+        <circle class="glow" cx="560" cy="80" r="37"/>
+      </g>
+
+      <!-- calendar -->
+      <g class="hs" data-id="calendar" tabindex="0" role="button" aria-label="달력">
+        <rect x="200" y="80" width="70" height="80" fill="#f4f1ea"/>
+        <rect x="200" y="80" width="70" height="20" fill="#d9534f"/>
+        <text x="235" y="95" font-size="13" text-anchor="middle" fill="#fff" font-family="Do Hyeon, sans-serif">3월</text>
+        <g fill="#888">
+          <rect x="207" y="108" width="8" height="6"/><rect x="220" y="108" width="8" height="6"/><rect x="233" y="108" width="8" height="6"/><rect x="246" y="108" width="8" height="6"/><rect x="259" y="108" width="6" height="6"/>
+          <rect x="207" y="122" width="8" height="6"/><rect x="220" y="122" width="8" height="6"/><rect x="246" y="122" width="8" height="6"/><rect x="259" y="122" width="6" height="6"/>
+          <rect x="207" y="136" width="8" height="6"/><rect x="220" y="136" width="8" height="6"/><rect x="233" y="136" width="8" height="6"/><rect x="246" y="136" width="8" height="6"/>
+        </g>
+        <path d="M237 121 a3 3 0 0 1 5 2 a3 3 0 0 1 5 -2 q0 5 -5 8 q-5 -3 -5 -8z" fill="#e0457b"/>
+        <rect class="glow" x="194" y="74" width="82" height="92" rx="4"/>
+      </g>
+
+      <!-- bookshelf -->
+      <g class="hs" data-id="shelf" tabindex="0" role="button" aria-label="책장">
+        <rect x="30" y="110" width="130" height="255" fill="#6b4a33"/>
+        <rect x="38" y="118" width="114" height="239" fill="#3d2a1e"/>
+        <g>
+          <rect x="40" y="140" width="14" height="45" fill="#c0504d"/><rect x="55" y="135" width="12" height="50" fill="#4f81bd"/><rect x="68" y="145" width="16" height="40" fill="#9bbb59"/><rect x="86" y="138" width="11" height="47" fill="#f6c66a"/><rect x="99" y="150" width="20" height="35" fill="#8064a2"/>
+          <rect x="40" y="208" width="18" height="47" fill="#4bacc6"/><rect x="60" y="215" width="12" height="40" fill="#f79646"/><rect x="74" y="203" width="22" height="52" fill="#e8e3d3"/><text x="85" y="235" font-size="9" text-anchor="middle" fill="#333" font-family="Do Hyeon, sans-serif" transform="rotate(-90 85 232)">수학</text><rect x="98" y="212" width="13" height="43" fill="#c0504d"/>
+          <rect x="44" y="290" width="50" height="35" fill="#2c6e49"/><rect x="100" y="280" width="16" height="45" fill="#4f81bd"/><rect x="118" y="285" width="14" height="40" fill="#f6c66a"/>
+        </g>
+        <rect x="38" y="185" width="114" height="6" fill="#6b4a33"/><rect x="38" y="255" width="114" height="6" fill="#6b4a33"/><rect x="38" y="325" width="114" height="6" fill="#6b4a33"/>
+        <rect class="glow" x="24" y="104" width="142" height="267" rx="4"/>
+      </g>
+
+      <!-- desk -->
+      <g>
+        <rect x="175" y="265" width="140" height="12" fill="#8a6446"/>
+        <rect x="182" y="277" width="10" height="90" fill="#6b4a33"/>
+        <rect x="298" y="277" width="10" height="90" fill="#6b4a33"/>
+        <!-- lamp -->
+        <rect x="280" y="252" width="22" height="6" fill="#444"/><line x1="291" y1="252" x2="276" y2="215" stroke="#444" stroke-width="4"/><path d="M262 218 l28 -12 l6 16 z" fill="#f6c66a"/>
+      </g>
+      <g class="hs" data-id="notebook" tabindex="0" role="button" aria-label="숙제 공책">
+        <rect x="205" y="256" width="44" height="10" fill="#fff" transform="skewX(-20)"/>
+        <rect x="205" y="258" width="44" height="3" fill="#5b8bd6" transform="skewX(-20)"/>
+        <rect class="glow" x="190" y="248" width="70" height="22" rx="3"/>
+      </g>
+      <g class="hs" data-id="drawer" tabindex="0" role="button" aria-label="책상 서랍">
+        <rect x="200" y="280" width="90" height="32" fill="#a17855" stroke="#6b4a33" stroke-width="2"/>
+        <rect x="236" y="292" width="18" height="5" rx="2" fill="#3a2a1d"/>
+        <rect x="270" y="288" width="12" height="14" rx="2" fill="#c9cfe6" id="drawerLock"/>
+        <rect class="glow" x="194" y="274" width="102" height="44" rx="3"/>
+      </g>
+
+      <!-- bed -->
+      <g>
+        <rect x="340" y="250" width="16" height="140" fill="#6b4a33"/>
+        <rect x="345" y="300" width="220" height="60" fill="#3d5a8a"/>
+        <rect x="345" y="290" width="220" height="20" fill="#e8e3d3"/>
+        <rect x="360" y="275" width="60" height="22" rx="8" fill="#f4f1ea"/>
+        <path d="M430 300 h135 v60 h-135 z" fill="#5876b0"/>
+        <rect x="555" y="300" width="14" height="90" fill="#6b4a33"/>
+      </g>
+      <g class="hs" data-id="under" tabindex="0" role="button" aria-label="침대 밑">
+        <rect x="356" y="360" width="199" height="30" fill="#0b0d18"/>
+        <g id="shoes" opacity="0"><path d="M470 384 q0 -10 14 -10 l14 4 q8 2 8 6z" fill="#e8e3d3"/><path d="M500 386 q0 -10 14 -10 l14 4 q8 2 8 6z" fill="#e8e3d3"/></g>
+        <rect class="glow" x="352" y="356" width="207" height="38" rx="3"/>
+      </g>
+      <g class="hs" data-id="bear" tabindex="0" role="button" aria-label="곰인형">
+        <circle cx="510" cy="282" r="16" fill="#b07a4a"/>
+        <circle cx="498" cy="268" r="6" fill="#b07a4a"/><circle cx="522" cy="268" r="6" fill="#b07a4a"/>
+        <circle cx="510" cy="262" r="12" fill="#b07a4a"/>
+        <circle cx="506" cy="260" r="1.6" fill="#222"/><circle cx="514" cy="260" r="1.6" fill="#222"/><ellipse cx="510" cy="266" rx="4" ry="3" fill="#e0c09a"/>
+        <circle class="glow" cx="510" cy="275" r="26"/>
+      </g>
+
+      <!-- closet -->
+      <g class="hs" data-id="closet" tabindex="0" role="button" aria-label="옷장">
+        <rect x="590" y="140" width="110" height="228" fill="#7a5a40"/>
+        <g id="closetInside" opacity="0">
+          <rect x="596" y="146" width="98" height="216" fill="#2a1f17"/>
+          <line x1="600" y1="165" x2="690" y2="165" stroke="#999" stroke-width="3"/>
+          <path d="M615 165 l-10 40 h30 z" fill="#c0504d"/><path d="M660 165 l-10 45 h30 z" fill="#4bacc6"/>
+          <path id="rope" d="M620 300 q20 -30 40 0 q-20 30 -40 0" fill="none" stroke="#f6c66a" stroke-width="4"/>
+        </g>
+        <g id="closetDoors">
+          <line x1="645" y1="146" x2="645" y2="362" stroke="#5a4030" stroke-width="3"/>
+          <circle cx="638" cy="255" r="3.5" fill="#d7a43c"/><circle cx="652" cy="255" r="3.5" fill="#d7a43c"/>
+          <rect x="640" y="264" width="10" height="9" rx="2" fill="#c9cfe6"/>
+        </g>
+        <rect class="glow" x="584" y="134" width="122" height="240" rx="4"/>
+      </g>
+
+      <!-- door + mom -->
+      <g class="hs" data-id="door" tabindex="0" role="button" aria-label="방문">
+        <rect x="712" y="120" width="80" height="248" fill="#1a140f"/>
+        <rect x="712" y="120" width="80" height="248" fill="#f6c66a" opacity=".25" class="mom"/>
+        <g class="mom">
+          <circle cx="752" cy="175" r="20" fill="#120c14"/>
+          <path d="M728 368 q0 -150 24 -170 q24 20 24 170z" fill="#120c14"/>
+          <path d="M730 172 q22 -30 44 0 q-6 -26 -22 -26 q-16 0 -22 26z" fill="#120c14"/>
+          <circle cx="745" cy="176" r="3" fill="#ff6f6f"/><circle cx="759" cy="176" r="3" fill="#ff6f6f"/>
+        </g>
+        <g class="door-panel">
+          <rect x="712" y="120" width="80" height="248" fill="#b48a62" stroke="#6b4a33" stroke-width="3"/>
+          <rect x="722" y="135" width="60" height="90" fill="none" stroke="#8a6446" stroke-width="3"/>
+          <rect x="722" y="240" width="60" height="110" fill="none" stroke="#8a6446" stroke-width="3"/>
+          <circle cx="726" cy="250" r="5" fill="#d7a43c"/>
+        </g>
+        <rect class="glow" x="706" y="114" width="92" height="260" rx="4"/>
+      </g>
+      <rect class="dark-under" x="0" y="0" width="800" height="480" fill="#000" opacity="0" pointer-events="none" id="dim"/>
+    </svg>
+    <div class="alert" id="alert" hidden></div>
+    <div class="studying" id="studying" hidden>공부하는 척 중…<span>책상 앞에 앉아 열심히 연필을 굴리고 있다</span></div>
+    <div class="modal" id="modal" hidden><div class="card" id="card"></div></div>
+  </div>
+
+  <div class="controls">
+    <div class="log" id="log"></div>
+    <button class="pretend" id="pretend" aria-pressed="false">공부하는 척<kbd>Space</kbd></button>
+  </div>
+  <div class="inv" id="inv"></div>
+  <p class="help">방 안 물건을 눌러 조사하세요. 엄마 발소리가 들리면 4초 안에 <b>공부하는 척</b>을 누르세요. 엄마가 왔을 때 딴짓하고 있으면 의심이 크게 오르고, 100%가 되면 들킵니다. 옷장 문을 열거나 비밀번호를 틀려도 소리가 나서 의심이 조금 오릅니다.</p>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const svg = $('room');
+  let S, timer, audio;
+
+  const ITEMS = {
+    flash: '손전등', key: '작은 열쇠', shoes: '운동화', rope: '줄넘기 줄',
+    n1: '쪽지: 서랍 비밀번호', n2: '쪽지: 곰돌이', n3: '쪽지: 창문 자물쇠'
+  };
+  const NOTES = {
+    n1: '수학책 사이에 끼어 있던 쪽지. "서랍 비밀번호 = 시계가 멈춘 시각 (3자리)"',
+    n2: '서랍 속 쪽지. "비상 열쇠는 곰돌이 배 속에 숨겨 뒀음. -과거의 나"',
+    n3: '옷장 속 쪽지. "창문 자물쇠 = 엄마 생일 (월일 4자리)"'
+  };
+
+  function reset() {
+    S = { inv: [], drawer: false, closet: false, win: false, bear: false, under: false,
+          sus: 0, pretend: false, phase: 'idle', t: 0, next: 22, checkEnd: 0, over: false, lastStep: 0 };
+    $('closetInside').setAttribute('opacity', 0);
+    $('closetDoors').setAttribute('opacity', 1);
+    $('shoes').setAttribute('opacity', 0);
+    $('drawerLock').setAttribute('opacity', 1);
+    $('winLock').setAttribute('opacity', 1);
+    $('rope').setAttribute('opacity', 1);
+    svg.classList.remove('checking', 'window-open');
+    $('modal').hidden = true; $('alert').hidden = true;
+    setPretend(false);
+    $('log').innerHTML = '';
+    say('나', '엄마가 숙제 다 할 때까지 방에서 나오지 말래… 하지만 친구들이 놀이터에서 기다려. 몰래 나가자!');
+    render();
+    clearInterval(timer);
+    timer = setInterval(tick, 100);
+  }
+
+  function say(who, msg, cls) {
+    const log = $('log');
+    log.innerHTML = `<span class="who">${who}</span><span class="${cls || ''}">${msg}</span>`;
+  }
+  const has = k => S.inv.includes(k);
+  const give = k => { if (!has(k)) S.inv.push(k); render(); };
+  function noise(n, why) {
+    S.sus = Math.min(100, S.sus + n);
+    render();
+    if (why) say('효과음', why, 'bad');
+    if (S.sus >= 100) lose();
+  }
+
+  function render() {
+    $('sus').style.width = S.sus + '%';
+    $('susTxt').textContent = Math.round(S.sus) + '%';
+    const inv = $('inv');
+    inv.innerHTML = '<span class="label">가방</span>';
+    if (!S.inv.length) inv.insertAdjacentHTML('beforeend', '<span class="empty">아직 아무것도 없다</span>');
+    S.inv.forEach(k => {
+      const b = document.createElement('button');
+      b.className = 'item' + (k[0] === 'n' ? ' note' : '');
+      b.textContent = ITEMS[k];
+      b.style.fontFamily = 'var(--body)';
+      b.style.color = 'var(--text)';
+      b.onclick = () => say('살펴보기', NOTES[k] || ITEMS[k] + '. 필요할 때 자동으로 쓸 수 있다.');
+      inv.appendChild(b);
+    });
+  }
+
+  function fmt(t) { const s = Math.floor(t); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
+
+  function tick() {
+    if (S.over) return;
+    S.t += 0.1;
+    $('time').textContent = fmt(S.t);
+    if (S.phase === 'idle' && S.t >= S.next - 4) { S.phase = 'coming'; }
+    if (S.phase === 'coming') {
+      const left = Math.ceil(S.next - S.t);
+      const a = $('alert'); a.hidden = false;
+      a.textContent = `쿵… 쿵… 엄마 발소리! ${Math.max(left, 0)}`;
+      if (S.t - S.lastStep > 0.7) { S.lastStep = S.t; step(); }
+      if (S.t >= S.next) momChecks();
+    }
+    if (S.phase === 'checking' && S.t >= S.checkEnd) {
+      S.phase = 'idle'; svg.classList.remove('checking');
+      S.next = S.t + 16 + Math.random() * 14;
+    }
+  }
+
+  function momChecks() {
+    S.phase = 'checking'; S.checkEnd = S.t + 2.5;
+    $('alert').hidden = true;
+    svg.classList.add('checking');
+    $('modal').hidden = true;
+    if (S.pretend) {
+      S.sus = Math.max(0, S.sus - 5); render();
+      const lines = ['어머, 우리 강아지 공부 열심히 하네~', '숙제 다 하면 과일 깎아줄게.', '흠… 계속 그렇게 해.'];
+      say('엄마', lines[Math.floor(Math.random() * lines.length)], 'good');
+    } else {
+      S.sus = Math.min(100, S.sus + 35); render();
+      say('엄마', '너 지금 뭐 하니?! 숙제 안 하고!', 'bad');
+      if (S.sus >= 100) lose();
+    }
+  }
+
+  function setPretend(on) {
+    S.pretend = on;
+    $('studying').hidden = !on;
+    const b = $('pretend'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+    b.firstChild.textContent = on ? '다시 탈출 준비' : '공부하는 척';
+    if (on) $('modal').hidden = true;
+  }
+
+  // --- sound (starts after first interaction) ---
+  function initAudio() { if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } }
+  function step() {
+    if (!audio) return;
+    const o = audio.createOscillator(), g = audio.createGain();
+    o.frequency.value = 70; o.type = 'sine';
+    g.gain.setValueAtTime(0.5, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.25);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.3);
+  }
+
+  // --- code lock modal ---
+  function codeLock(title, hint, len, answer, onOk) {
+    const d = Array(len).fill(0);
+    const card = $('card');
+    const draw = () => {
+      card.innerHTML = `<h2>${title}</h2><p>${hint}</p><div class="digits">${d.map((v, i) =>
+        `<div class="digit"><button data-i="${i}" data-d="1" aria-label="${i + 1}번째 숫자 올리기">▲</button><b>${v}</b><button data-i="${i}" data-d="-1" aria-label="${i + 1}번째 숫자 내리기">▼</button></div>`).join('')}</div>
+        <div class="row"><button id="tryBtn" class="on">열어보기</button><button id="closeBtn">닫기</button></div>`;
+      card.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const i = +b.dataset.i; d[i] = (d[i] + +b.dataset.d + 10) % 10; draw(); });
+      $('closeBtn').onclick = () => $('modal').hidden = true;
+      $('tryBtn').onclick = () => {
+        $('modal').hidden = true;
+        if (d.join('') === answer) onOk(); else noise(5, '딸깍딸깍! 틀렸다… 소리가 꽤 컸다.');
+      };
+    };
+    draw(); $('modal').hidden = false;
+  }
+
+  // --- room interactions ---
+  const ACT = {
+    clock() { say('벽시계', '건전지가 다 됐는지 시계가 7시 45분에 멈춰 있다.'); },
+    calendar() { say('달력', '3월 달력. 12일에 하트와 함께 "엄마 생일!"이라고 적혀 있다.'); },
+    notebook() { say('숙제 공책', '수학 문제가 아직 세 개나 남았다… 나중에 하자. 일단 탈출!'); },
+    shelf() {
+      if (has('n1')) return say('책장', '수학책 말고는 만화책뿐이다.');
+      give('n1'); say('책장', '수학책을 펼치니 쪽지가 떨어졌다! ' + NOTES.n1.split('. ')[1], 'good');
+    },
+    drawer() {
+      if (S.drawer) return say('서랍', '이제 비어 있다.');
+      codeLock('서랍 자물쇠', '숫자 세 개짜리 자물쇠가 걸려 있다.', 3, '745', () => {
+        S.drawer = true; $('drawerLock').setAttribute('opacity', 0);
+        give('flash'); give('n2');
+        say('서랍', '철컥! 서랍이 열렸다. 손전등과 쪽지를 챙겼다. ' + NOTES.n2.split('. ')[1], 'good');
+      });
+    },
+    bear() {
+      if (S.bear) return say('곰돌이', '배가 홀쭉해진 곰돌이. 고마워.');
+      if (!has('n2')) return say('곰돌이', '어릴 때부터 같이 잔 곰돌이. 배가 좀 불룩한데… 기분 탓이겠지.');
+      S.bear = true; give('key');
+      say('곰돌이', '배의 지퍼를 열자 작은 열쇠가 나왔다!', 'good');
+    },
+    under() {
+      if (S.under) return say('침대 밑', '먼지 뭉치만 남았다.');
+      if (!has('flash')) return say('침대 밑', '너무 어두워서 아무것도 안 보인다. 불빛이 필요해.');
+      S.under = true; $('shoes').setAttribute('opacity', 1); give('shoes');
+      say('침대 밑', '손전등을 비추니 숨겨둔 운동화가 보인다! 챙겼다.', 'good');
+    },
+    closet() {
+      if (S.closet) {
+        if (!has('rope')) { give('rope'); $('rope').setAttribute('opacity', 0); return say('옷장', '긴 줄넘기 줄을 챙겼다. 튼튼하다!', 'good'); }
+        return say('옷장', '옷밖에 없다.');
+      }
+      if (!has('key')) return say('옷장', '작은 자물쇠로 잠겨 있다. 작은 열쇠가 필요해.');
+      S.closet = true;
+      $('closetInside').setAttribute('opacity', 1); $('closetDoors').setAttribute('opacity', 0);
+      give('n3');
+      noise(10, '끼이익… 옷장 문이 삐걱거렸다! 안쪽 문에 쪽지가 붙어 있다.');
+    },
+    window() {
+      if (!S.win) {
+        return codeLock('창문 자물쇠', '숫자 네 개짜리 자물쇠. 2층이라 엄마가 꼭 잠가 뒀다.', 4, '0312', () => {
+          S.win = true; $('winLock').setAttribute('opacity', 0); svg.classList.add('window-open');
+          say('창문', '철컥! 창문이 열렸다. 시원한 밤바람이 들어온다.', 'good');
+        });
+      }
+      const need = [];
+      if (!has('shoes')) need.push('신발');
+      if (!has('rope')) need.push('타고 내려갈 줄');
+      if (need.length) return say('창문', `여긴 2층이야. ${need.join('이랑 ')}이 없으면 못 내려가!`);
+      win();
+    },
+    door() { say('방문', '문 너머로 TV 소리가 들린다. 엄마가 거실에 있으니 여기로는 못 나가.'); }
+  };
+
+  svg.querySelectorAll('.hs').forEach(g => {
+    const go = () => {
+      initAudio();
+      if (S.over || S.pretend) return;
+      if (S.phase === 'checking') return say('나', '엄마가 보고 있어! 지금 움직이면 안 돼.', 'bad');
+      ACT[g.dataset.id]();
+    };
+    g.addEventListener('click', go);
+    g.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+  });
+
+  $('pretend').onclick = () => { initAudio(); if (!S.over) setPretend(!S.pretend); };
+  document.addEventListener('keydown', e => {
+    if (e.code === 'Space' && !S.over && !(e.target.tagName === 'BUTTON' && e.target.id !== 'pretend')) {
+      e.preventDefault(); initAudio(); setPretend(!S.pretend);
+    }
+  });
+
+  function endCard(title, text) {
+    S.over = true; clearInterval(timer);
+    $('alert').hidden = true;
+    $('card').innerHTML = `<h2>${title}</h2><p>${text}</p><div class="row"><button class="on" id="again">다시 하기</button></div>`;
+    $('modal').hidden = false;
+    $('again').onclick = reset;
+  }
+  function win() {
+    const t = S.t, rank = S.sus < 20 ? '전설의 닌자' : S.sus < 50 ? '조용한 고양이' : '아슬아슬한 탈출러';
+    say('나', '줄넘기 줄을 침대에 묶고 운동화를 신은 채 살금살금 내려갔다. 자유다!', 'good');
+    endCard('탈출 성공!', `걸린 시간 ${fmt(t)} · 엄마 의심 ${Math.round(S.sus)}%<br>칭호: <b>${rank}</b><br><br>…그런데 숙제는 언제 하지?`);
+  }
+  function lose() {
+    svg.classList.add('checking');
+    say('엄마', '너 이리 와 봐. 이번 주 게임 금지야!', 'bad');
+    endCard('엄마한테 딱 걸렸다!', '의심 게이지가 100%가 됐다.<br>이번 주는 게임 금지… 다음엔 발소리에 더 귀 기울이자.');
+  }
+
+  reset();
+})();
+</script>

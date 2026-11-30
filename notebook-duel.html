@@ -808,7 +808,7 @@ function fit() {
 addEventListener('resize', fit); fit();
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.033, (now - last) / 1000)); last = now;
   if (state !== 'pause') update(dt);
   ctx = mainCtx;
   ctx.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0);

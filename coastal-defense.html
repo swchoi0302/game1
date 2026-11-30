@@ -1033,7 +1033,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
 
 let last = performance.now();
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = now;
   if (state === 'play') { for (let i = 0; i < G.speed && state === 'play'; i++) update(dt); }
   else if (state !== 'pause') animT += dt;
   try { draw(); updateUI(); } catch (err) { console.error(err); }

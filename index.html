@@ -25,6 +25,8 @@
   --g-rhythm:#ff8ad8;
   --g-casual:#ffc857;
   --g-versus:#ff9a4a;
+  --g-survival:#9fd36a;
+  --g-sandbox:#c8a46a;
   --display:"Black Han Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
   --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
   --mono:"Space Mono",ui-monospace,Consolas,monospace;
@@ -82,6 +84,8 @@ footer{color:var(--muted);font-size:.8rem;line-height:1.6;border-top:1px solid v
 (() => {
 const GENRES = {
   action: { name: '액션·슈팅', c: 'var(--g-action)' },
+  survival: { name: '생존', c: 'var(--g-survival)' },
+  sandbox: { name: '샌드박스', c: 'var(--g-sandbox)' },
   race: { name: '레이싱', c: 'var(--g-race)' },
   puzzle: { name: '퍼즐·두뇌', c: 'var(--g-puzzle)' },
   strategy: { name: '전략', c: 'var(--g-strategy)' },
@@ -90,6 +94,14 @@ const GENRES = {
   versus: { name: '대전', c: 'var(--g-versus)' }
 };
 const GAMES = [
+  { file: 'stratum.html', title: 'Stratum', genre: 'sandbox', tags: ['3D 블록', '채굴·제작'], desc: '층층이 쌓인 땅을 파고 내려가는 블록 개척 게임. 나무를 베어 작업대를 만들고, 곡괭이를 바꿔 가며 더 단단한 광석까지 캐냅니다.' },
+  { file: 'brain-escape.html', title: '열두 개의 방', genre: 'puzzle', tags: ['방탈출', '두뇌'], desc: '문마다 새겨진 수수께끼를 풀어 열두 개의 방을 차례로 빠져나갑니다. 힌트는 세 번까지 쓸 수 있습니다.' },
+  { file: 'escape-room.html', title: '엄마몰래 방탈출', genre: 'puzzle', tags: ['방탈출', '단서 찾기'], desc: '밤 10시, 2층 내 방. 엄마의 의심이 가득 차기 전에 방 안의 단서를 찾아 몰래 빠져나가세요.' },
+  { file: 'ball-brawl/index.html', title: '공 대난투', genre: 'versus', tags: ['팀 편성', '28종 능력'], desc: '공을 골라 팀을 짜면 공들이 알아서 부딪히며 싸웁니다. 내 공 하나를 직접 조종해 돌격과 충격파를 쓸 수도 있습니다.' },
+  { file: 'tori-adventure.html', title: '토리의 대모험', genre: 'action', tags: ['8비트', '플랫포머', '4스테이지'], desc: '선명한 색의 도트 그래픽 횡스크롤 모험. 별 상자를 머리로 치고 도토리 병정을 밟으며 별빛 등대까지 달립니다.' },
+  { file: 'zombie-dawn.html', title: '새벽까지 버텨라', genre: 'survival', tags: ['좀비', '10밤'], desc: '손전등 빛만 보이는 어둠 속에서 몰려오는 좀비를 막고, 새벽마다 고철로 무기와 포탑을 사며 열 번의 밤을 버팁니다.' },
+  { file: 'island-drift.html', title: '표류 7일', genre: 'survival', tags: ['무인도', '자원 관리'], desc: '배고픔과 목마름을 챙기며 섬을 뒤져 도구를 만들고, 신호탑이나 뗏목으로 섬을 탈출합니다.' },
+  { file: 'dawn-survivor.html', title: '여명 서바이버', genre: 'survival', tags: ['자동 공격', '레벨업'], desc: '끝없이 몰려드는 박쥐와 유령 사이에서 무기와 능력을 골라 키우며 해가 뜰 때까지 8분을 버팁니다.' },
   { file: 'dawn-intercept-3d.html', title: '새벽 요격 작전 3D', genre: 'action', tags: ['3D', '1인'], desc: '해 뜨는 바다 위를 3D로 날며 기총과 미사일을 쏘는 적 편대와 대형 폭격기를 격추합니다.' },
   { file: 'dawn-dogfight.html', title: '새벽 공중전', genre: 'versus', tags: ['2인', '한 화면'], desc: '청매 대 주홍, 한 화면에서 둘이 겨루는 1대1 공중전. 구름에 숨고, 과열되지 않게 끊어 쏘세요.' },
   { file: '미사일회피게임.html', title: '미사일 회피 비행', genre: 'action', tags: ['1인'], desc: '멈추지 않는 비행기의 방향만 틀어서 추적 미사일을 따돌립니다.' },

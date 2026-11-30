@@ -1,0 +1,770 @@
+<title>Stratum</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+/* Layout: full-screen WebGL world, HUD pinned to the edges, sheets float over the center. Single dark "lantern in a mine" look. */
+:root {
+  --ground: #17141b;
+  --panel: rgba(24, 20, 28, 0.9);
+  --slot: rgba(16, 13, 20, 0.82);
+  --edge: #4a4150;
+  --ink: #f2eadb;
+  --mute: #a99fb0;
+  --amber: #f0a73a;
+  --moss: #8cc46f;
+  --rust: #e0735a;
+  --display: 'Do Hyeon', 'Malgun Gothic', system-ui, sans-serif;
+  --body: 'IBM Plex Sans KR', 'Malgun Gothic', system-ui, sans-serif;
+  color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; margin: 0; overflow: hidden; background: var(--ground); color: var(--ink); font-family: var(--body); }
+canvas#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#cross { position: absolute; left: 50%; top: 50%; width: 34px; height: 34px; transform: translate(-50%, -50%); }
+#cross::before, #cross::after { content: ""; position: absolute; background: rgba(255,255,255,.85); mix-blend-mode: difference; }
+#cross::before { left: 16px; top: 9px; width: 2px; height: 16px; }
+#cross::after { left: 9px; top: 16px; width: 16px; height: 2px; }
+#ring { position: absolute; inset: 0; border-radius: 50%; --p: 0;
+  background: conic-gradient(var(--amber) calc(var(--p) * 1turn), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
+
+#goals { position: absolute; top: calc(env(safe-area-inset-top, 0px) + 14px); left: max(14px, env(safe-area-inset-left, 0px));
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 10px 14px 10px 12px; min-width: 190px; }
+#goals h3 { margin: 0 0 6px; font: 400 17px/1 var(--display); letter-spacing: .04em; color: var(--amber); }
+#goals ol { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 13px; }
+#goals li { display: flex; gap: 8px; align-items: center; color: var(--mute); }
+#goals li::before { content: ""; width: 9px; height: 9px; border: 1.5px solid var(--edge); flex: none; }
+#goals li.done { color: var(--ink); }
+#goals li.done::before { background: var(--moss); border-color: var(--moss); }
+#goals li.next { color: var(--ink); }
+#goals li.next::before { border-color: var(--amber); }
+
+#bottom { position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom, 0px) + 14px); display: grid; justify-items: center; gap: 8px; }
+#itemName { font: 400 20px/1 var(--display); letter-spacing: .03em; text-shadow: 0 2px 0 #000; opacity: 0; transition: opacity .3s; min-height: 20px; }
+#itemName.on { opacity: 1; }
+#hotbar { display: flex; gap: 4px; padding: 5px; background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; pointer-events: auto; }
+.slot { --s: min(52px, calc((100vw - 64px) / 9)); position: relative; width: var(--s); height: var(--s); background: var(--slot);
+  border: 2px solid #2e2834; border-radius: 4px; display: grid; place-items: center; padding: 0; box-shadow: inset 0 -3px 0 rgba(0,0,0,.35); }
+.slot img { width: 78%; height: 78%; image-rendering: pixelated; pointer-events: none; }
+.slot .n { position: absolute; right: 3px; bottom: 1px; font: 600 12px/1.2 var(--body); font-variant-numeric: tabular-nums; text-shadow: 1px 1px 0 #000; }
+.slot .k { position: absolute; left: 4px; top: 2px; font-size: 10px; color: var(--mute); }
+#hotbar .slot.sel { border-color: var(--amber); box-shadow: 0 0 0 1px var(--amber), inset 0 -3px 0 rgba(0,0,0,.35); }
+
+#toast { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--edge);
+  border-radius: 6px; padding: 7px 14px; font-size: 14px; opacity: 0; transition: opacity .25s; white-space: nowrap; }
+#toast.on { opacity: 1; }
+#craftBtn { position: absolute; right: max(14px, env(safe-area-inset-right, 0px)); top: calc(env(safe-area-inset-top, 0px) + 14px); pointer-events: auto;
+  background: var(--panel); border: 1px solid var(--edge); border-radius: 6px; padding: 8px 14px; font: 400 16px/1 var(--display); letter-spacing: .04em; }
+#craftBtn:hover { border-color: var(--amber); }
+
+.screen { position: fixed; inset: 0; display: grid; place-items: center; padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  background: radial-gradient(ellipse at 50% 60%, rgba(23,20,27,.55), rgba(23,20,27,.92)); }
+.card { width: min(560px, 100%); display: grid; gap: 18px; }
+.card h1 { margin: 0; font: 400 clamp(56px, 12vw, 104px)/.9 var(--display); letter-spacing: .12em; color: var(--ink);
+  text-shadow: 0 4px 0 #6b3f12, 0 8px 0 #3a2310, 0 14px 24px rgba(0,0,0,.5); }
+.card h1 span { color: var(--amber); }
+.card .tag { margin: 0; font-size: 16px; color: var(--mute); line-height: 1.6; max-width: 46ch; }
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px 18px; font-size: 13.5px; color: var(--mute); }
+.keys div { display: flex; gap: 8px; align-items: center; }
+kbd { font: 600 12px/1 var(--body); color: var(--ink); background: #2c2632; border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 4px; padding: 4px 6px; min-width: 14px; text-align: center; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.btn { background: var(--amber); color: #2a1a06; border: 0; border-radius: 5px; padding: 12px 22px; font: 400 21px/1 var(--display); letter-spacing: .05em; box-shadow: inset 0 -4px 0 rgba(0,0,0,.25); }
+.btn:hover { filter: brightness(1.08); }
+.btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--edge); box-shadow: none; }
+.btn.ghost.warn { color: var(--rust); border-color: var(--rust); }
+.note { font-size: 12.5px; color: var(--mute); margin: 0; }
+
+#craft { position: fixed; inset: 0; display: grid; place-items: center; background: rgba(12,10,14,.55); padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+.sheet { width: min(880px, 100%); max-height: calc(100% - 40px); overflow: auto; background: var(--panel); border: 1px solid var(--edge); border-radius: 8px;
+  padding: 16px 18px 18px; display: grid; gap: 14px; box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.sheet header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.sheet h2 { margin: 0; font: 400 28px/1 var(--display); letter-spacing: .05em; }
+.stations { display: flex; gap: 8px; font-size: 13px; }
+.chip { border: 1px solid var(--edge); border-radius: 99px; padding: 3px 10px; color: var(--mute); }
+.chip.on { border-color: var(--moss); color: var(--moss); }
+.cols { display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 18px; }
+@media (max-width: 680px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+.cols h4 { margin: 0 0 8px; font: 400 16px/1 var(--display); letter-spacing: .05em; color: var(--amber); }
+.bag { display: grid; grid-template-columns: repeat(auto-fill, 52px); gap: 4px; }
+.bag .slot { --s: 52px; }
+.bag .slot:hover { border-color: var(--amber); }
+.hint { font-size: 12px; color: var(--mute); margin: 8px 0 0; line-height: 1.5; }
+.recipes { display: grid; gap: 6px; }
+.rec { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 7px 10px 7px 7px; background: var(--slot); border: 1px solid #2e2834; border-radius: 5px; }
+.rec.no { opacity: .55; }
+.rec > img { width: 40px; height: 40px; image-rendering: pixelated; }
+.rec .name { font-weight: 600; font-size: 14.5px; }
+.rec .name small { font-weight: 400; color: var(--mute); margin-left: 4px; }
+.ings { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px; color: var(--mute); margin-top: 3px; align-items: center; }
+.ing { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
+.ing img { width: 18px; height: 18px; image-rendering: pixelated; }
+.ing.lack { color: var(--rust); }
+.st { font-size: 11.5px; border: 1px solid var(--edge); border-radius: 3px; padding: 1px 6px; }
+.st.lack { color: var(--rust); border-color: var(--rust); }
+.make { background: var(--amber); color: #2a1a06; border: 0; border-radius: 4px; padding: 8px 14px; font: 400 16px/1 var(--display); }
+.make:disabled { background: #3a3340; color: var(--mute); cursor: not-allowed; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+
+<canvas id="gl"></canvas>
+
+<div id="hud" hidden>
+  <div id="cross"><div id="ring"></div></div>
+  <div id="goals"><h3>개척 일지</h3><ol id="goalList"></ol></div>
+  <button id="craftBtn" type="button">조합 · E</button>
+  <div id="toast"></div>
+  <div id="bottom"><div id="itemName"></div><div id="hotbar"></div></div>
+</div>
+
+<div id="start" class="screen">
+  <div class="card">
+    <h1>STRA<span>TUM</span></h1>
+    <p class="tag">층층이 쌓인 땅을 파고 내려가세요. 나무를 베어 작업대를 만들고, 곡괭이를 바꿔 가며 더 단단한 광석까지 캐내는 블록 개척 게임입니다.</p>
+    <div class="keys">
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 이동</div>
+      <div><kbd>Space</kbd> 점프 · <kbd>Shift</kbd> 달리기</div>
+      <div><kbd>좌클릭</kbd> 길게 눌러 캐기</div>
+      <div><kbd>우클릭</kbd> 블록 놓기</div>
+      <div><kbd>1</kbd>–<kbd>9</kbd> / 휠 칸 선택</div>
+      <div><kbd>E</kbd> 가방과 조합</div>
+    </div>
+    <div class="row">
+      <button class="btn" id="startBtn" type="button">시작하기</button>
+      <p class="note">키보드와 마우스가 필요해요. 진행 상황은 이 브라우저에 자동 저장됩니다.</p>
+    </div>
+  </div>
+</div>
+
+<div id="pause" class="screen" hidden>
+  <div class="card">
+    <h1 style="font-size:64px">잠시 멈춤</h1>
+    <div class="row">
+      <button class="btn" id="resumeBtn" type="button">계속하기</button>
+      <button class="btn ghost" id="newBtn" type="button">새 세계 만들기</button>
+    </div>
+    <p class="note" id="newNote">새 세계를 만들면 지금 세계와 가방이 사라집니다.</p>
+  </div>
+</div>
+
+<div id="craft" hidden>
+  <div class="sheet" role="dialog" aria-label="가방과 조합">
+    <header>
+      <h2>가방과 조합</h2>
+      <div class="stations"><span class="chip" id="stTable">작업대 근처</span><span class="chip" id="stFurn">화로 근처</span>
+        <button class="btn ghost" id="closeCraft" type="button" style="padding:4px 12px;font-size:16px">닫기 · E</button></div>
+    </header>
+    <div class="cols">
+      <section>
+        <h4>가방</h4>
+        <div class="bag" id="bag"></div>
+        <p class="hint">아이템을 누르면 선택된 단축칸에 넣습니다. 곡괭이는 가방에 있기만 하면 자동으로 쓰여요.</p>
+      </section>
+      <section>
+        <h4>만들 수 있는 것</h4>
+        <div class="recipes" id="recipes"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+
+// ---------- data ----------
+const W = 96, H = 56, CS = 16, NC = W / CS;
+const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LOG = 4, LEAVES = 5, SAND = 6, PLANKS = 7, COBBLE = 8, COAL_ORE = 9, IRON_ORE = 10,
+      TABLE = 11, GLASS = 12, BEDROCK = 13, FURNACE = 14, BRICKS = 15;
+const STICK = 100, COAL = 101, INGOT = 102, RAW_IRON = 103, PICK_W = 110, PICK_S = 111, PICK_I = 112;
+const NAMES = { 1: '잔디 블록', 2: '흙', 3: '돌', 4: '원목', 5: '나뭇잎', 6: '모래', 7: '판자', 8: '조약돌', 9: '석탄 광석', 10: '철 광석',
+  11: '작업대', 12: '유리', 13: '기반암', 14: '화로', 15: '돌 벽돌', 100: '막대기', 101: '석탄', 102: '철 주괴', 103: '철 원석',
+  110: '나무 곡괭이', 111: '돌 곡괭이', 112: '철 곡괭이' };
+// [top, bottom, side] atlas tiles
+const TEX = { 1: [0, 2, 1], 2: [2, 2, 2], 3: [3, 3, 3], 4: [5, 5, 4], 5: [6, 6, 6], 6: [7, 7, 7], 7: [8, 8, 8], 8: [9, 9, 9], 9: [10, 10, 10],
+  10: [11, 11, 11], 11: [12, 8, 13], 12: [14, 14, 14], 13: [15, 15, 15], 14: [17, 17, 16], 15: [18, 18, 18] };
+// [hardness seconds-ish, pickaxe tier needed]
+const HARD = { 1: [0.6, 0], 2: [0.5, 0], 3: [1.5, 1], 4: [2, 0], 5: [0.25, 0], 6: [0.5, 0], 7: [1.8, 0], 8: [2, 1], 9: [2.5, 1], 10: [3, 2],
+  11: [2.2, 0], 12: [0.3, 0], 13: [Infinity, 9], 14: [3, 1], 15: [1.8, 1] };
+const DROP = { 1: DIRT, 3: COBBLE, 9: COAL, 10: RAW_IRON };
+const SPEED = [1, 2, 4, 7];
+const TIER_NAME = ['', '나무 곡괭이', '돌 곡괭이', '철 곡괭이'];
+const TRANSP = new Uint8Array(256); TRANSP[AIR] = TRANSP[LEAVES] = TRANSP[GLASS] = 1;
+const RECIPES = [
+  { out: PLANKS, n: 4, ing: [[LOG, 1]], st: 0 },
+  { out: STICK, n: 4, ing: [[PLANKS, 2]], st: 0 },
+  { out: TABLE, n: 1, ing: [[PLANKS, 4]], st: 0 },
+  { out: PICK_W, n: 1, ing: [[PLANKS, 3], [STICK, 2]], st: TABLE },
+  { out: PICK_S, n: 1, ing: [[COBBLE, 3], [STICK, 2]], st: TABLE },
+  { out: FURNACE, n: 1, ing: [[COBBLE, 8]], st: TABLE },
+  { out: INGOT, n: 1, ing: [[RAW_IRON, 1], [COAL, 1]], st: FURNACE },
+  { out: PICK_I, n: 1, ing: [[INGOT, 3], [STICK, 2]], st: TABLE },
+  { out: STONE, n: 2, ing: [[COBBLE, 2], [COAL, 1]], st: FURNACE },
+  { out: GLASS, n: 2, ing: [[SAND, 2], [COAL, 1]], st: FURNACE },
+  { out: BRICKS, n: 4, ing: [[STONE, 4]], st: TABLE },
+];
+const GOALS = [
+  { k: 'log', t: '원목 4개 모으기' }, { k: 'table', t: '작업대 만들기' }, { k: 'wpick', t: '나무 곡괭이 만들기' },
+  { k: 'spick', t: '돌 곡괭이 만들기' }, { k: 'furn', t: '화로 만들기' }, { k: 'ingot', t: '철 주괴 녹이기' }, { k: 'ipick', t: '철 곡괭이 만들기' },
+];
+
+// ---------- noise ----------
+function mulberry32(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function h3(x, y, z, s) { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1442695041) + Math.imul(s, 982451653)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return (h >>> 0) / 4294967296; }
+const sm = t => t * t * (3 - 2 * t), lerp = (a, b, t) => a + (b - a) * t;
+function n2(x, z, s) { const xi = Math.floor(x), zi = Math.floor(z), xf = sm(x - xi), zf = sm(z - zi);
+  return lerp(lerp(h3(xi, 0, zi, s), h3(xi + 1, 0, zi, s), xf), lerp(h3(xi, 0, zi + 1, s), h3(xi + 1, 0, zi + 1, s), xf), zf); }
+function n3(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = sm(x - xi), yf = sm(y - yi), zf = sm(z - zi);
+  const a = lerp(lerp(h3(xi, yi, zi, s), h3(xi + 1, yi, zi, s), xf), lerp(h3(xi, yi, zi + 1, s), h3(xi + 1, yi, zi + 1, s), xf), zf);
+  const b = lerp(lerp(h3(xi, yi + 1, zi, s), h3(xi + 1, yi + 1, zi, s), xf), lerp(h3(xi, yi + 1, zi + 1, s), h3(xi + 1, yi + 1, zi + 1, s), xf), zf);
+  return lerp(a, b, yf); }
+function fbm2(x, z, o, s) { let t = 0, a = 1, f = 1, n = 0; for (let i = 0; i < o; i++) { t += n2(x * f, z * f, s + i) * a; n += a; a *= 0.5; f *= 2; } return t / n; }
+
+// ---------- world ----------
+const world = new Uint8Array(W * H * W);
+const inb = (x, y, z) => x >= 0 && z >= 0 && x < W && z < W && y >= 0 && y < H;
+function get(x, y, z) { if (y < 0) return BEDROCK; if (x < 0 || z < 0 || x >= W || z >= W || y >= H) return AIR; return world[(y * W + z) * W + x]; }
+function put(x, y, z, b) { if (inb(x, y, z)) world[(y * W + z) * W + x] = b; }
+let seed = (Math.random() * 1e9) | 0;
+
+function generate() {
+  world.fill(0);
+  const R = mulberry32(seed);
+  const hm = new Int16Array(W * W);
+  for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) {
+    const n = fbm2(x / 46, z / 46, 4, seed), d = n2(x / 11, z / 11, seed + 99);
+    const h = Math.max(8, Math.min(H - 12, Math.floor(10 + n * 30 + (d - 0.5) * 3)));
+    hm[z * W + x] = h;
+    const sandy = h <= 21;
+    for (let y = 0; y <= h; y++) {
+      let b = y === 0 ? BEDROCK : y < h - 3 ? STONE : sandy ? SAND : y === h ? GRASS : DIRT;
+      if (y === 1 && R() < 0.5) b = BEDROCK;
+      put(x, y, z, b);
+    }
+  }
+  // caves
+  for (let z = 0; z < W; z++) for (let x = 0; x < W; x++) {
+    const top = hm[z * W + x];
+    for (let y = 2; y < top - 1; y++) {
+      const v = n3(x / 13, y / 8, z / 13, seed + 7) * 0.7 + n3(x / 6, y / 6, z / 6, seed + 13) * 0.3;
+      if (v > 0.66) put(x, y, z, AIR);
+    }
+  }
+  const vein = (id, count, size, maxY) => {
+    for (let i = 0; i < count; i++) {
+      let x = (R() * W) | 0, z = (R() * W) | 0, y = 2 + ((R() * (maxY - 2)) | 0);
+      for (let k = 0; k < size; k++) {
+        if (get(x, y, z) === STONE) put(x, y, z, id);
+        x += Math.floor(R() * 3) - 1; y += Math.floor(R() * 3) - 1; z += Math.floor(R() * 3) - 1;
+      }
+    }
+  };
+  vein(COAL_ORE, 300, 8, 46);
+  vein(IRON_ORE, 190, 5, 28);
+  // trees
+  for (let z = 3; z < W - 3; z++) for (let x = 3; x < W - 3; x++) {
+    const y = hm[z * W + x];
+    if (get(x, y, z) !== GRASS || R() > 0.018) continue;
+    let crowded = false;
+    for (let dz = -2; dz <= 2 && !crowded; dz++) for (let dx = -2; dx <= 2; dx++) if (get(x + dx, y + 1, z + dz) === LOG) { crowded = true; break; }
+    if (crowded) continue;
+    const th = 4 + ((R() * 3) | 0), top = y + th;
+    put(x, y, z, DIRT);
+    for (let i = 1; i <= th; i++) put(x, y + i, z, LOG);
+    for (let dy = -2; dy <= 1; dy++) {
+      const r = dy <= -1 ? 2 : 1;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.abs(dx) === r && Math.abs(dz) === r && (dy === 1 || R() < 0.5)) continue;
+        if (get(x + dx, top + dy, z + dz) === AIR) put(x + dx, top + dy, z + dz, LEAVES);
+      }
+    }
+  }
+}
+
+// ---------- textures ----------
+const atlas = document.createElement('canvas'); atlas.width = 128; atlas.height = 64;
+(function paintAtlas() {
+  const g = atlas.getContext('2d'), img = g.createImageData(128, 64), D = img.data, R = mulberry32(2718);
+  const cl = v => Math.max(0, Math.min(255, Math.round(v)));
+  const px = (t, x, y, c, k = 1, a = 255) => { const i = (((t >> 3) * 16 + y) * 128 + (t % 8) * 16 + x) * 4; D[i] = cl(c[0] * k); D[i + 1] = cl(c[1] * k); D[i + 2] = cl(c[2] * k); D[i + 3] = a; };
+  const each = (t, fn) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) fn(x, y); };
+  const jit = v => 1 + (R() - 0.5) * v;
+  const STONEC = [126, 124, 130], DIRTC = [128, 90, 62], GRASSC = [98, 164, 70];
+  const stoneAt = (t, x, y) => px(t, x, y, STONEC, jit(0.18) * (R() < 0.06 ? 0.8 : 1));
+  // 0 grass top
+  each(0, (x, y) => px(0, x, y, GRASSC, jit(0.28) * (R() < 0.1 ? 1.15 : 1)));
+  // 1 grass side
+  const drip = Array.from({ length: 16 }, () => 2 + ((R() * 3) | 0));
+  each(1, (x, y) => y < drip[x] ? px(1, x, y, GRASSC, jit(0.25) * 0.92) : px(1, x, y, DIRTC, jit(0.3) * (R() < 0.06 ? 0.75 : 1)));
+  // 2 dirt
+  each(2, (x, y) => px(2, x, y, DIRTC, jit(0.3) * (R() < 0.06 ? 0.75 : 1)));
+  // 3 stone
+  each(3, (x, y) => stoneAt(3, x, y));
+  // 4 log side
+  each(4, (x, y) => px(4, x, y, [104, 76, 48], jit(0.16) * ((x + (y % 5 === 0 ? 1 : 0)) % 4 === 0 ? 0.74 : 1)));
+  // 5 log top
+  each(5, (x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); d > 6.9 ? px(5, x, y, [104, 76, 48], jit(0.15)) : px(5, x, y, [176, 140, 90], jit(0.08) * (Math.floor(d * 1.2) % 2 ? 0.86 : 1)); });
+  // 6 leaves
+  each(6, (x, y) => R() < 0.17 ? px(6, x, y, [0, 0, 0], 1, 0) : px(6, x, y, [58, 126, 50], jit(0.45)));
+  // 7 sand
+  each(7, (x, y) => px(7, x, y, [222, 206, 152], jit(0.12)));
+  // 8 planks
+  const plank = (t, x, y) => { const band = y >> 2; let k = jit(0.12); if (y % 4 === 3) k *= 0.68; if (x === (band * 5 + 3) % 16) k *= 0.72; px(t, x, y, [180, 138, 84], k); };
+  each(8, (x, y) => plank(8, x, y));
+  // 9 cobble (voronoi)
+  const cobble = (t, tint) => {
+    const pts = Array.from({ length: 9 }, () => [R() * 16, R() * 16, 0.82 + R() * 0.3]);
+    each(t, (x, y) => {
+      let d1 = 99, d2 = 99, s = 1;
+      for (const p of pts) for (let ox = -16; ox <= 16; ox += 16) for (let oy = -16; oy <= 16; oy += 16) {
+        const d = Math.hypot(x + 0.5 - p[0] - ox, y + 0.5 - p[1] - oy);
+        if (d < d1) { d2 = d1; d1 = d; s = p[2]; } else if (d < d2) d2 = d;
+      }
+      px(t, x, y, tint, (d2 - d1 < 1.1 ? 0.55 : s) * jit(0.1));
+    });
+  };
+  cobble(9, [130, 128, 134]);
+  // 10/11 ores
+  const ore = (t, col, rim) => {
+    each(t, (x, y) => stoneAt(t, x, y));
+    for (let i = 0; i < 5; i++) {
+      const cx = 2 + R() * 12, cy = 2 + R() * 12;
+      each(t, (x, y) => { const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy); if (d < 1.3) px(t, x, y, col, jit(0.15)); else if (d < 1.9 && rim) px(t, x, y, rim, jit(0.1)); });
+    }
+  };
+  ore(10, [34, 33, 38], [70, 68, 74]);
+  ore(11, [222, 170, 126], [150, 104, 70]);
+  // 12 table top
+  each(12, (x, y) => { plank(12, x, y); if (x === 0 || y === 0 || x === 15 || y === 15) px(12, x, y, [96, 68, 40], jit(0.1)); else if (x === 7 || y === 7) px(12, x, y, [140, 104, 62], jit(0.1)); });
+  // 13 table side
+  each(13, (x, y) => { plank(13, x, y); if (y < 3) px(13, x, y, [110, 78, 46], jit(0.1)); });
+  for (let y = 5; y < 13; y++) { px(13, 4, y, [86, 60, 36]); if (y < 9) { px(13, 3, y, [170, 172, 180]); px(13, 5, y, [150, 152, 160]); } }
+  for (let x = 9; x < 13; x++) for (let y = 5; y < 8; y++) px(13, x, y, [160, 162, 170], jit(0.1));
+  for (let y = 8; y < 13; y++) px(13, 11, y, [86, 60, 36]);
+  // 14 glass
+  each(14, (x, y) => { const edge = x === 0 || y === 0 || x === 15 || y === 15; const glint = (x - y === 5 && x > 6 && x < 12) || (x - y === 7 && x > 8 && x < 13);
+    if (edge) px(14, x, y, [196, 226, 236], jit(0.06)); else if (glint) px(14, x, y, [236, 248, 252]); else px(14, x, y, [0, 0, 0], 1, 0); });
+  // 15 bedrock
+  each(15, (x, y) => px(15, x, y, [74, 72, 78], jit(0.9)));
+  // 16 furnace front
+  cobble(16, [122, 120, 126]);
+  each(16, (x, y) => { if (x >= 4 && x <= 11 && y >= 7 && y <= 13) { const fire = y >= 11 ? [244, 140 - (y - 11) * 30, 40] : [32, 26, 28]; px(16, x, y, fire, y >= 11 ? jit(0.2) : 1); }
+    if ((x === 3 || x === 12) && y >= 6 && y <= 14) px(16, x, y, [70, 68, 74]); if ((y === 6 || y === 14) && x >= 3 && x <= 12) px(16, x, y, [70, 68, 74]); });
+  // 17 furnace top
+  each(17, (x, y) => px(17, x, y, [142, 140, 146], jit(0.1) * (x === 0 || y === 0 || x === 15 || y === 15 ? 0.7 : 1)));
+  // 18 stone bricks
+  each(18, (x, y) => { const row = y >> 3; const mortar = y % 8 === 7 || (x + (row % 2) * 8) % 16 === 15; const hi = y % 8 === 0 || (x + (row % 2) * 8) % 16 === 0;
+    px(18, x, y, [134, 132, 138], (mortar ? 0.6 : hi ? 1.12 : 1) * jit(0.1)); });
+  g.putImageData(img, 0, 0);
+})();
+
+// ---------- icons ----------
+const ICON = {};
+function tileCanvas(t) { const c = document.createElement('canvas'); c.width = c.height = 16; c.getContext('2d').drawImage(atlas, (t % 8) * 16, (t >> 3) * 16, 16, 16, 0, 0, 16, 16); return c; }
+function blockIcon(id) {
+  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const [top, , side] = TEX[id];
+  const face = (t, a, b, cc, d, e, f, dark) => { g.setTransform(a, b, cc, d, e, f); g.drawImage(tileCanvas(t), 0, 0); if (dark) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = `rgba(0,0,0,${dark})`; g.fillRect(0, 0, 16, 16); g.globalCompositeOperation = 'source-over'; } };
+  // draw each face on its own layer so darkening stays inside it
+  const layer = (fn) => { const l = document.createElement('canvas'); l.width = l.height = 48; const lg = l.getContext('2d'); lg.imageSmoothingEnabled = false; fn(lg); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(l, 0, 0); };
+  const faceOn = (lg, t, m, dark) => { lg.setTransform(...m); lg.drawImage(tileCanvas(t), 0, 0); if (dark) { lg.globalCompositeOperation = 'source-atop'; lg.fillStyle = `rgba(0,0,0,${dark})`; lg.setTransform(1, 0, 0, 1, 0, 0); lg.fillRect(0, 0, 48, 48); } };
+  layer(lg => faceOn(lg, side, [20 / 16, 10 / 16, 0, 24 / 16, 4, 12], 0.32));
+  layer(lg => faceOn(lg, side, [20 / 16, -10 / 16, 0, 24 / 16, 24, 22], 0.16));
+  layer(lg => faceOn(lg, top, [20 / 16, -10 / 16, 20 / 16, 10 / 16, 4, 12], 0));
+  void face;
+  return c.toDataURL();
+}
+function itemIcon(id) {
+  const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+  const stroke = (pts, col, w) => { g.lineCap = 'round'; g.lineJoin = 'round'; for (const [cc, ww] of [['#151217', w + 4], [col, w]]) { g.strokeStyle = cc; g.lineWidth = ww; g.beginPath(); g.moveTo(...pts[0]); for (const p of pts.slice(1)) p.length === 4 ? g.quadraticCurveTo(...p) : g.lineTo(...p); g.stroke(); } };
+  const lump = (fill, dots) => { const R = mulberry32(id); g.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2, r = 14 + R() * 6; g.lineTo(24 + Math.cos(a) * r, 25 + Math.sin(a) * r * 0.85); }
+    g.closePath(); g.fillStyle = fill; g.fill(); g.lineWidth = 3; g.strokeStyle = '#151217'; g.stroke(); for (let i = 0; i < 9; i++) { g.fillStyle = dots[i % dots.length]; g.fillRect(12 + R() * 22 | 0, 15 + R() * 18 | 0, 4, 4); } };
+  if (id === STICK) stroke([[11, 38], [37, 12]], '#9a6a3a', 6);
+  else if (id === COAL) lump('#2c2a31', ['#58555f', '#1c1a20']);
+  else if (id === RAW_IRON) lump('#b88e6a', ['#e3c4a2', '#7a583e']);
+  else if (id === INGOT) {
+    g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = '#151217';
+    g.beginPath(); g.moveTo(14, 17); g.lineTo(36, 17); g.lineTo(42, 28); g.lineTo(42, 34); g.lineTo(6, 34); g.lineTo(6, 28); g.closePath(); g.stroke();
+    g.fillStyle = '#e4e4ea'; g.beginPath(); g.moveTo(14, 17); g.lineTo(36, 17); g.lineTo(42, 28); g.lineTo(6, 28); g.closePath(); g.fill();
+    g.fillStyle = '#9b9ba6'; g.fillRect(6, 28, 36, 6);
+  } else {
+    const col = { [PICK_W]: '#b98a52', [PICK_S]: '#8f8d96', [PICK_I]: '#e8e8ef' }[id];
+    stroke([[9, 41], [33, 16]], '#8a5c30', 5);
+    stroke([[20, 6], [43, 6, 43, 29]], col, 7);
+  }
+  return c.toDataURL();
+}
+for (const id of Object.keys(NAMES).map(Number)) ICON[id] = id < 100 ? blockIcon(id) : itemIcon(id);
+
+// ---------- GL ----------
+const canvas = $('gl');
+const gl = canvas.getContext('webgl', { antialias: false });
+if (!gl) { document.querySelector('.tag').textContent = '이 브라우저에서는 WebGL을 쓸 수 없어서 게임을 실행할 수 없어요.'; $('startBtn').hidden = true; return; }
+function prog(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  gl.linkProgram(p); return p;
+}
+const P1 = prog(`attribute vec3 p;attribute vec2 uv;attribute float s;uniform mat4 m;varying vec2 vu;varying float vs;varying float vd;
+void main(){vec4 c=m*vec4(p,1.);gl_Position=c;vu=uv;vs=s;vd=c.w;}`,
+`precision mediump float;uniform sampler2D t;uniform vec3 fog;uniform float fd;varying vec2 vu;varying float vs;varying float vd;
+void main(){vec4 c=texture2D(t,vu);if(c.a<.5)discard;float f=clamp((vd-fd*.45)/(fd*.55),0.,1.);gl_FragColor=vec4(mix(c.rgb*vs,fog,f),1.);}`);
+const P2 = prog(`attribute vec3 p;uniform mat4 m;uniform vec3 o;void main(){gl_Position=m*vec4(p+o,1.);}`,
+`precision mediump float;uniform vec4 c;void main(){gl_FragColor=c;}`);
+const L1 = { p: gl.getAttribLocation(P1, 'p'), uv: gl.getAttribLocation(P1, 'uv'), s: gl.getAttribLocation(P1, 's'), m: gl.getUniformLocation(P1, 'm'),
+  fog: gl.getUniformLocation(P1, 'fog'), fd: gl.getUniformLocation(P1, 'fd'), t: gl.getUniformLocation(P1, 't') };
+const L2 = { p: gl.getAttribLocation(P2, 'p'), m: gl.getUniformLocation(P2, 'm'), o: gl.getUniformLocation(P2, 'o'), c: gl.getUniformLocation(P2, 'c') };
+const tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, tex);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, atlas);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+const boxBuf = gl.createBuffer();
+{ const e = 0.003, a = -e, b = 1 + e, v = [];
+  const C = [[a, a, a], [b, a, a], [b, a, b], [a, a, b], [a, b, a], [b, b, a], [b, b, b], [a, b, b]];
+  for (const [i, j] of [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]]) v.push(...C[i], ...C[j]);
+  gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW); }
+
+// ---------- meshing ----------
+const FACES = [
+  { d: [1, 0, 0], s: 0.8, k: 2, c: [[1, 0, 1, 0, 1], [1, 0, 0, 1, 1], [1, 1, 0, 1, 0], [1, 1, 1, 0, 0]] },
+  { d: [-1, 0, 0], s: 0.8, k: 2, c: [[0, 0, 0, 0, 1], [0, 0, 1, 1, 1], [0, 1, 1, 1, 0], [0, 1, 0, 0, 0]] },
+  { d: [0, 1, 0], s: 1, k: 0, c: [[0, 1, 1, 0, 1], [1, 1, 1, 1, 1], [1, 1, 0, 1, 0], [0, 1, 0, 0, 0]] },
+  { d: [0, -1, 0], s: 0.5, k: 1, c: [[0, 0, 0, 0, 1], [1, 0, 0, 1, 1], [1, 0, 1, 1, 0], [0, 0, 1, 0, 0]] },
+  { d: [0, 0, 1], s: 0.65, k: 2, c: [[0, 0, 1, 0, 1], [1, 0, 1, 1, 1], [1, 1, 1, 1, 0], [0, 1, 1, 0, 0]] },
+  { d: [0, 0, -1], s: 0.65, k: 2, c: [[1, 0, 0, 0, 1], [0, 0, 0, 1, 1], [0, 1, 0, 1, 0], [1, 1, 0, 0, 0]] },
+];
+const ORDER = [0, 1, 2, 0, 2, 3];
+const chunks = Array.from({ length: NC * NC }, () => ({ buf: gl.createBuffer(), count: 0, dirty: true }));
+function colTop(x, z) { if (x < 0 || z < 0 || x >= W || z >= W) return -1; for (let y = H - 1; y >= 0; y--) { const b = world[(y * W + z) * W + x]; if (b && b !== GLASS) return y; } return -1; }
+function buildChunk(cx, cz) {
+  const out = [], x0 = cx * CS, z0 = cz * CS, tops = new Int16Array(18 * 18), e = 0.0008;
+  for (let j = 0; j < 18; j++) for (let i = 0; i < 18; i++) tops[j * 18 + i] = colTop(x0 - 1 + i, z0 - 1 + j);
+  for (let y = 0; y < H; y++) for (let z = z0; z < z0 + CS; z++) for (let x = x0; x < x0 + CS; x++) {
+    const b = world[(y * W + z) * W + x]; if (!b) continue;
+    const tx = TEX[b];
+    for (const f of FACES) {
+      const nx = x + f.d[0], ny = y + f.d[1], nz = z + f.d[2], nb = get(nx, ny, nz);
+      if (!TRANSP[nb] || nb === b) continue;
+      const lit = ny > tops[(nz - z0 + 1) * 18 + (nx - x0 + 1)] ? 1 : 0.52;
+      const shade = f.s * lit, t = tx[f.k], tu = (t % 8) / 8, tv = (t >> 3) / 4;
+      for (const i of ORDER) { const c = f.c[i]; out.push(x + c[0], y + c[1], z + c[2], tu + (c[3] ? 0.125 - e : e), tv + (c[4] ? 0.25 - e : e), shade); }
+    }
+  }
+  const ch = chunks[cz * NC + cx];
+  gl.bindBuffer(gl.ARRAY_BUFFER, ch.buf); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(out), gl.DYNAMIC_DRAW);
+  ch.count = out.length / 6; ch.dirty = false;
+}
+function markDirty(x, z) {
+  for (const dx of [-1, 0, 1]) for (const dz of [-1, 0, 1]) {
+    const cx = (x + dx) >> 4, cz = (z + dz) >> 4;
+    if (cx >= 0 && cz >= 0 && cx < NC && cz < NC) chunks[cz * NC + cx].dirty = true;
+  }
+}
+function setBlock(x, y, z, b) { if (!inb(x, y, z)) return; world[(y * W + z) * W + x] = b; markDirty(x, z); }
+
+// ---------- matrices ----------
+function persp(fy, a, n, f) { const t = 1 / Math.tan(fy / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; }
+function lookDir(e, d) {
+  let zx = -d[0], zy = -d[1], zz = -d[2];
+  let xx = zz, xy = 0, xz = -zx; const xl = Math.hypot(xx, xz); xx /= xl; xz /= xl; // cross(up, z)
+  const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+  return [xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0, -(xx * e[0] + xy * e[1] + xz * e[2]), -(yx * e[0] + yy * e[1] + yz * e[2]), -(zx * e[0] + zy * e[1] + zz * e[2]), 1];
+}
+function mul(a, b) { const o = new Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; }
+
+// ---------- player & state ----------
+const P = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0.6, pitch: -0.15, ground: false };
+let inv = {}, hotbar = Array(9).fill(null), sel = 0, goals = {};
+function spawn() {
+  for (let r = 0; r < W / 2; r++) for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+    const x = (W >> 1) + dx, z = (W >> 1) + dz, t = colTop(x, z);
+    if (t > 0 && (get(x, t, z) === GRASS || get(x, t, z) === SAND)) { P.x = x + 0.5; P.y = t + 1; P.z = z + 0.5; P.vx = P.vy = P.vz = 0; return; }
+  }
+  P.x = P.z = W / 2; P.y = H - 2;
+}
+const hitsAt = () => {
+  const x0 = Math.floor(P.x - 0.3), x1 = Math.floor(P.x + 0.3), y0 = Math.floor(P.y), y1 = Math.floor(P.y + 1.8), z0 = Math.floor(P.z - 0.3), z1 = Math.floor(P.z + 0.3);
+  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+    if (y >= H) continue;
+    if (y < 0 || x < 0 || z < 0 || x >= W || z >= W) return true;
+    if (world[(y * W + z) * W + x]) return true;
+  }
+  return false;
+};
+function moveAxis(ax, d) {
+  if (!d) return;
+  P[ax] += d;
+  if (!hitsAt()) return;
+  if (ax === 'y') { if (d < 0) { P.y = Math.floor(P.y) + 1; P.ground = true; } else P.y = Math.floor(P.y + 1.8) - 1.8 - 0.001; P.vy = 0; }
+  else { const v = P[ax]; P[ax] = d > 0 ? Math.floor(v + 0.3) - 0.3 - 0.001 : Math.floor(v - 0.3) + 1.3 + 0.001; P['v' + ax] = 0; }
+}
+const keys = {};
+function physics(dt) {
+  const f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), s = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  const sy = Math.sin(P.yaw), cy = Math.cos(P.yaw);
+  let wx = -sy * f + cy * s, wz = -cy * f - sy * s; const l = Math.hypot(wx, wz) || 1;
+  const sp = keys.ShiftLeft || keys.ShiftRight ? 6.4 : 4.4; wx = wx / l * sp; wz = wz / l * sp;
+  const acc = Math.min(1, dt * (P.ground ? 14 : 5));
+  P.vx += (wx - P.vx) * acc; P.vz += (wz - P.vz) * acc;
+  if (keys.Space && P.ground) { P.vy = 8.6; P.ground = false; }
+  P.vy = Math.max(-40, P.vy - 28 * dt);
+  const n = Math.max(1, Math.ceil(Math.max(Math.abs(P.vx), Math.abs(P.vy), Math.abs(P.vz)) * dt / 0.2));
+  const h = dt / n;
+  P.ground = false;
+  for (let i = 0; i < n; i++) { moveAxis('x', P.vx * h); moveAxis('z', P.vz * h); moveAxis('y', P.vy * h); }
+  if (P.y < -5) spawn();
+}
+function raycast(o, d, max) {
+  let x = Math.floor(o[0]), y = Math.floor(o[1]), z = Math.floor(o[2]);
+  const sx = Math.sign(d[0]), sy = Math.sign(d[1]), sz = Math.sign(d[2]);
+  const tdx = d[0] ? Math.abs(1 / d[0]) : Infinity, tdy = d[1] ? Math.abs(1 / d[1]) : Infinity, tdz = d[2] ? Math.abs(1 / d[2]) : Infinity;
+  let tx = d[0] > 0 ? (x + 1 - o[0]) * tdx : d[0] < 0 ? (o[0] - x) * tdx : Infinity;
+  let ty = d[1] > 0 ? (y + 1 - o[1]) * tdy : d[1] < 0 ? (o[1] - y) * tdy : Infinity;
+  let tz = d[2] > 0 ? (z + 1 - o[2]) * tdz : d[2] < 0 ? (o[2] - z) * tdz : Infinity;
+  let px = x, py = y, pz = z, t = 0;
+  while (t <= max) {
+    const b = get(x, y, z);
+    if (b && y >= 0) return { x, y, z, px, py, pz, b };
+    px = x; py = y; pz = z;
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; } else if (ty < tz) { y += sy; t = ty; ty += tdy; } else { z += sz; t = tz; tz += tdz; }
+  }
+  return null;
+}
+
+// ---------- inventory & UI ----------
+const hotEl = $('hotbar');
+for (let i = 0; i < 9; i++) { const b = document.createElement('button'); b.type = 'button'; b.className = 'slot'; b.dataset.i = i; b.innerHTML = `<span class="k">${i + 1}</span>`; hotEl.appendChild(b); }
+hotEl.addEventListener('click', e => { const b = e.target.closest('.slot'); if (b) select(+b.dataset.i); });
+function slotHTML(id, n) { return id ? `<img alt="${NAMES[id]}" src="${ICON[id]}">${n > 1 ? `<span class="n">${n}</span>` : ''}` : ''; }
+function renderHotbar() {
+  [...hotEl.children].forEach((el, i) => {
+    const id = hotbar[i];
+    el.className = 'slot' + (i === sel ? ' sel' : '');
+    el.innerHTML = `<span class="k">${i + 1}</span>` + slotHTML(id, inv[id] || 0);
+    el.title = id ? NAMES[id] : '';
+  });
+}
+let nameTimer;
+function select(i) {
+  sel = (i + 9) % 9; renderHotbar();
+  const id = hotbar[sel], el = $('itemName');
+  el.textContent = id ? NAMES[id] : ''; el.classList.add('on');
+  clearTimeout(nameTimer); nameTimer = setTimeout(() => el.classList.remove('on'), 1400);
+}
+let toastTimer;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 2200); }
+function add(id, n) {
+  inv[id] = (inv[id] || 0) + n;
+  if (!hotbar.includes(id)) { const i = hotbar.indexOf(null); if (i >= 0) hotbar[i] = id; }
+  if ((inv[LOG] || 0) >= 4) goals.log = 1;
+  const g = { [TABLE]: 'table', [PICK_W]: 'wpick', [PICK_S]: 'spick', [FURNACE]: 'furn', [INGOT]: 'ingot', [PICK_I]: 'ipick' }[id];
+  if (g && !goals[g]) { goals[g] = 1; toast(`개척 일지: ${GOALS.find(x => x.k === g).t} 완료`); }
+  renderHotbar(); renderGoals();
+}
+function remove(id, n) {
+  inv[id] = (inv[id] || 0) - n;
+  if (inv[id] <= 0) { delete inv[id]; const i = hotbar.indexOf(id); if (i >= 0) hotbar[i] = null; }
+  renderHotbar();
+}
+function renderGoals() {
+  let nextSet = false;
+  $('goalList').innerHTML = GOALS.map(g => { let c = ''; if (goals[g.k]) c = 'done'; else if (!nextSet) { c = 'next'; nextSet = true; } return `<li class="${c}">${g.t}</li>`; }).join('');
+}
+const bestPick = () => inv[PICK_I] ? 3 : inv[PICK_S] ? 2 : inv[PICK_W] ? 1 : 0;
+function nearBlock(id) {
+  const bx = Math.floor(P.x), by = Math.floor(P.y + 1), bz = Math.floor(P.z);
+  for (let y = by - 4; y <= by + 4; y++) for (let z = bz - 4; z <= bz + 4; z++) for (let x = bx - 4; x <= bx + 4; x++) if (inb(x, y, z) && world[(y * W + z) * W + x] === id) return true;
+  return false;
+}
+function renderCraft() {
+  const st = { 0: true, [TABLE]: nearBlock(TABLE), [FURNACE]: nearBlock(FURNACE) };
+  $('stTable').classList.toggle('on', st[TABLE]); $('stTable').textContent = st[TABLE] ? '작업대 근처 ✓' : '작업대 없음';
+  $('stFurn').classList.toggle('on', st[FURNACE]); $('stFurn').textContent = st[FURNACE] ? '화로 근처 ✓' : '화로 없음';
+  const ids = Object.keys(inv).map(Number).sort((a, b) => a - b);
+  $('bag').innerHTML = ids.length ? ids.map(id => `<button type="button" class="slot" data-id="${id}" title="${NAMES[id]}">${slotHTML(id, inv[id])}</button>`).join('')
+    : '<p class="hint" style="margin:0;grid-column:1/-1">아직 비어 있어요. 나무를 좌클릭으로 길게 눌러 원목부터 모아 보세요.</p>';
+  $('recipes').innerHTML = RECIPES.map((r, i) => {
+    const haveAll = r.ing.every(([id, n]) => (inv[id] || 0) >= n), ok = haveAll && st[r.st];
+    const ings = r.ing.map(([id, n]) => `<span class="ing ${(inv[id] || 0) >= n ? '' : 'lack'}"><img alt="" src="${ICON[id]}">${NAMES[id]} ${inv[id] || 0}/${n}</span>`).join('');
+    const sta = r.st ? `<span class="st ${st[r.st] ? '' : 'lack'}">${NAMES[r.st]} 필요</span>` : '';
+    return `<div class="rec ${ok ? '' : 'no'}"><img alt="" src="${ICON[r.out]}"><div><div class="name">${NAMES[r.out]}<small>×${r.n}</small></div><div class="ings">${ings}${sta}</div></div>
+      <button type="button" class="make" data-r="${i}" ${ok ? '' : 'disabled'}>만들기</button></div>`;
+  }).join('');
+}
+$('bag').addEventListener('click', e => {
+  const b = e.target.closest('[data-id]'); if (!b) return; const id = +b.dataset.id, j = hotbar.indexOf(id);
+  if (j >= 0) hotbar[j] = hotbar[sel]; hotbar[sel] = id; renderHotbar(); toast(`${NAMES[id]} → ${sel + 1}번 칸`);
+});
+$('recipes').addEventListener('click', e => {
+  const b = e.target.closest('[data-r]'); if (!b || b.disabled) return; const r = RECIPES[+b.dataset.r];
+  if (!r.ing.every(([id, n]) => (inv[id] || 0) >= n)) return;
+  for (const [id, n] of r.ing) remove(id, n);
+  add(r.out, r.n); renderCraft();
+});
+
+// ---------- input / screens ----------
+let started = false, craftOpen = false, locked = false, everLocked = false, fallback = false, mining = false;
+const paused = () => !$('pause').hidden;
+const active = () => started && !craftOpen && !paused();
+function lock() {
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(lockFail); } catch (e) { lockFail(); }
+}
+function lockFail() { if (!everLocked) { fallback = true; toast('마우스 고정이 안 되는 환경이에요. 방향키로 시점을 돌릴 수 있어요.'); } else if (started && !craftOpen) $('pause').hidden = false; }
+document.addEventListener('pointerlockerror', lockFail);
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (locked) { everLocked = true; fallback = false; $('pause').hidden = true; }
+  else { mining = false; if (started && !craftOpen) $('pause').hidden = false; }
+});
+function begin() { started = true; $('start').hidden = true; $('hud').hidden = false; renderHotbar(); renderGoals(); lock(); }
+$('startBtn').addEventListener('click', begin);
+$('resumeBtn').addEventListener('click', () => { $('pause').hidden = true; lock(); });
+let newArmed = false;
+$('newBtn').addEventListener('click', () => {
+  if (!newArmed) { newArmed = true; $('newBtn').classList.add('warn'); $('newBtn').textContent = '한 번 더 누르면 새로 만듭니다'; return; }
+  newArmed = false; $('newBtn').classList.remove('warn'); $('newBtn').textContent = '새 세계 만들기';
+  seed = (Math.random() * 1e9) | 0; generate(); inv = {}; hotbar = Array(9).fill(null); goals = {}; spawn();
+  chunks.forEach(c => c.dirty = true); renderHotbar(); renderGoals(); save(); $('pause').hidden = true; lock();
+});
+function openCraft() { craftOpen = true; mining = false; renderCraft(); $('craft').hidden = false; if (locked) document.exitPointerLock(); }
+function closeCraft() { craftOpen = false; $('craft').hidden = true; if (!fallback) lock(); }
+$('craftBtn').addEventListener('click', () => craftOpen ? closeCraft() : openCraft());
+$('closeCraft').addEventListener('click', closeCraft);
+$('craft').addEventListener('click', e => { if (e.target.id === 'craft') closeCraft(); });
+
+window.addEventListener('keydown', e => {
+  if (!started) return;
+  if (e.code === 'KeyE') { e.preventDefault(); craftOpen ? closeCraft() : (active() && openCraft()); return; }
+  if (craftOpen) { if (e.code === 'Escape') closeCraft(); return; }
+  if (e.code === 'Escape' && fallback && active()) { $('pause').hidden = false; return; }
+  if (!active()) return;
+  keys[e.code] = true;
+  if (/^Digit[1-9]$/.test(e.code)) select(+e.code.slice(5) - 1);
+  if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; mining = false; });
+document.addEventListener('mousemove', e => {
+  if (!locked || !active()) return;
+  P.yaw -= e.movementX * 0.0024; P.pitch = Math.max(-1.55, Math.min(1.55, P.pitch - e.movementY * 0.0024));
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => {
+  if (!active()) return;
+  if (!locked && !fallback) { lock(); return; }
+  if (e.button === 0) mining = true;
+  if (e.button === 2) place();
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) mining = false; });
+window.addEventListener('wheel', e => { if (active()) select(sel + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
+
+function eye() { return [P.x, P.y + 1.62, P.z]; }
+function dir() { const cp = Math.cos(P.pitch); return [-Math.sin(P.yaw) * cp, Math.sin(P.pitch), -Math.cos(P.yaw) * cp]; }
+let target = null, mineKey = '', mineT = 0, mineNeed = 1, warned = '';
+function breakInfo(b) {
+  const [hd, tier] = HARD[b], pt = bestPick();
+  if (tier > 0) return pt >= tier ? { time: hd * 1.5 / SPEED[pt] } : { time: hd * 5, noDrop: true, tier };
+  return { time: hd * 1.2 };
+}
+function place() {
+  const t = target; if (!t) return;
+  if (t.b === TABLE || t.b === FURNACE) { openCraft(); return; }
+  const id = hotbar[sel];
+  if (!id || id >= 100 || !inv[id]) { if (id >= 100) toast(`${NAMES[id]}은(는) 놓을 수 없어요`); return; }
+  const { px, py, pz } = t;
+  if (!inb(px, py, pz) || get(px, py, pz)) return;
+  if (px + 1 > P.x - 0.3 && px < P.x + 0.3 && pz + 1 > P.z - 0.3 && pz < P.z + 0.3 && py + 1 > P.y && py < P.y + 1.8) return;
+  setBlock(px, py, pz, id); remove(id, 1);
+}
+function updateMining(dt) {
+  target = raycast(eye(), dir(), 5.5);
+  const t = target;
+  if (!mining || !t || t.b === BEDROCK) { mineT = 0; mineKey = ''; return; }
+  const key = t.x + ',' + t.y + ',' + t.z;
+  const info = breakInfo(t.b);
+  if (key !== mineKey) { mineKey = key; mineT = 0; }
+  mineNeed = info.time; mineT += dt;
+  if (info.noDrop && warned !== key) { warned = key; toast(`${NAMES[t.b]}을(를) 얻으려면 ${TIER_NAME[info.tier]} 이상이 필요해요`); }
+  if (mineT >= mineNeed) {
+    setBlock(t.x, t.y, t.z, AIR);
+    if (!info.noDrop) {
+      if (t.b === LEAVES) { if (Math.random() < 0.12) add(STICK, 1); }
+      else add(DROP[t.b] || t.b, 1);
+    }
+    mineT = 0; mineKey = '';
+  }
+}
+
+// ---------- save ----------
+const KEY = 'stratum-save-v1';
+function b64(a) { let s = ''; for (let i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000)); return btoa(s); }
+function save() {
+  if (!started) return;
+  try { localStorage.setItem(KEY, JSON.stringify({ w: b64(world), seed, inv, hotbar, goals, p: [P.x, P.y, P.z, P.yaw, P.pitch] })); } catch (e) { /* storage unavailable */ }
+}
+function load() {
+  try {
+    const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (!d) return false;
+    const s = atob(d.w); if (s.length !== world.length) return false;
+    for (let i = 0; i < s.length; i++) world[i] = s.charCodeAt(i);
+    seed = d.seed; inv = d.inv || {}; hotbar = d.hotbar || Array(9).fill(null); goals = d.goals || {};
+    [P.x, P.y, P.z, P.yaw, P.pitch] = d.p; return true;
+  } catch (e) { return false; }
+}
+setInterval(save, 15000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+window.addEventListener('pagehide', save);
+
+// ---------- boot & loop ----------
+if (load()) $('startBtn').textContent = '이어하기'; else { generate(); spawn(); }
+const SKY = [0.55, 0.74, 0.9];
+function resize() { const r = Math.min(devicePixelRatio || 1, 1.5); canvas.width = Math.floor(innerWidth * r); canvas.height = Math.floor(innerHeight * r); }
+addEventListener('resize', resize); resize();
+let last = performance.now(), saveRing = $('ring');
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.max(0, Math.min(0.05, (now - last) / 1000)); last = Math.max(last, now);
+  if (active()) {
+    if (keys.ArrowLeft) P.yaw += 2.2 * dt; if (keys.ArrowRight) P.yaw -= 2.2 * dt;
+    if (keys.ArrowUp) P.pitch = Math.min(1.55, P.pitch + 1.6 * dt); if (keys.ArrowDown) P.pitch = Math.max(-1.55, P.pitch - 1.6 * dt);
+    physics(dt); updateMining(dt);
+  } else if (!started) { P.yaw += dt * 0.04; target = null; }
+  saveRing.style.setProperty('--p', mineKey ? Math.min(1, mineT / mineNeed).toFixed(3) : 0);
+  for (let i = 0; i < chunks.length; i++) if (chunks[i].dirty) buildChunk(i % NC, (i / NC) | 0);
+  render();
+}
+function render() {
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(SKY[0], SKY[1], SKY[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  const m = mul(persp(1.25, canvas.width / canvas.height, 0.05, 160), lookDir(eye(), dir()));
+  gl.useProgram(P1);
+  gl.uniformMatrix4fv(L1.m, false, new Float32Array(m)); gl.uniform3fv(L1.fog, SKY); gl.uniform1f(L1.fd, 72); gl.uniform1i(L1.t, 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.enableVertexAttribArray(L1.p); gl.enableVertexAttribArray(L1.uv); gl.enableVertexAttribArray(L1.s);
+  for (const c of chunks) {
+    if (!c.count) continue;
+    gl.bindBuffer(gl.ARRAY_BUFFER, c.buf);
+    gl.vertexAttribPointer(L1.p, 3, gl.FLOAT, false, 24, 0); gl.vertexAttribPointer(L1.uv, 2, gl.FLOAT, false, 24, 12); gl.vertexAttribPointer(L1.s, 1, gl.FLOAT, false, 24, 20);
+    gl.drawArrays(gl.TRIANGLES, 0, c.count);
+  }
+  gl.disableVertexAttribArray(L1.uv); gl.disableVertexAttribArray(L1.s);
+  if (target && active()) {
+    gl.useProgram(P2); gl.uniformMatrix4fv(L2.m, false, new Float32Array(m)); gl.uniform3f(L2.o, target.x, target.y, target.z);
+    const p = mineKey ? Math.min(1, mineT / mineNeed) : 0;
+    gl.uniform4f(L2.c, 0.08 + p * 0.85, 0.07 + p * 0.5, 0.09, 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, boxBuf); gl.enableVertexAttribArray(L2.p); gl.vertexAttribPointer(L2.p, 3, gl.FLOAT, false, 12, 0);
+    gl.drawArrays(gl.LINES, 0, 24);
+  }
+}
+renderHotbar(); renderGoals();
+requestAnimationFrame(frame);
+})();
+</script>

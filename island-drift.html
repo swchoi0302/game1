@@ -1,0 +1,381 @@
+<meta charset="utf-8">
+<title>표류 7일</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=IBM+Plex+Sans+KR:wght@400;600;700&family=Space+Mono:wght@400;700&display=swap">
+<style>
+/* Layout: a castaway's logbook. Island picture and vital signs on top, then two columns: where to go / what to make, and a running diary below. Single sun-bleached look by choice. */
+:root{
+  --sand:#f3e7cf;
+  --sand2:#e9d8b6;
+  --card:#fbf5e8;
+  --ink:#2b2418;
+  --muted:#7a6c55;
+  --sea:#1f6f8b;
+  --leaf:#3f7d4a;
+  --sun:#e8892c;
+  --bad:#c0392b;
+  --good:#2f8a5a;
+  --line:rgba(43,36,24,0.16);
+  --display:"Black Han Sans","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --body:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  --mono:"Space Mono",ui-monospace,Consolas,monospace;
+  color-scheme:light;
+}
+[hidden]{display:none!important}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sand);color:var(--ink);font-family:var(--body);padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+main{max-width:980px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{font:400 1.6rem var(--display)}
+.brand span{color:var(--sea)}
+.when{font:700 .9rem var(--mono);color:var(--muted)}
+.when b{color:var(--ink);font-size:1.1rem}
+.scene{position:relative;border-radius:8px;overflow:hidden;border:1px solid var(--line)}
+#pic{display:block;width:100%;height:auto;aspect-ratio:3/1}
+.slots{position:absolute;left:12px;bottom:10px;display:flex;gap:6px}
+.slots i{font:700 .7rem var(--mono);font-style:normal;padding:.25em .6em;border-radius:999px;background:rgba(255,255,255,.55);color:var(--muted)}
+.slots i.now{background:var(--ink);color:var(--card)}
+.slots i.done{text-decoration:line-through;opacity:.6}
+.vitals{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.vital{display:flex;flex-direction:column;gap:4px;min-width:0}
+.vital span{font:700 .75rem var(--body);display:flex;justify-content:space-between;color:var(--muted)}
+.vital span b{color:var(--ink);font-family:var(--mono)}
+.vbar{height:9px;border-radius:2px;background:var(--sand2);overflow:hidden}
+.vbar i{display:block;height:100%;transition:width .3s}
+.vital.low span b{color:var(--bad)}
+.flags{display:flex;gap:6px;flex-wrap:wrap}
+.flag{font:700 .72rem var(--body);padding:.25em .6em;border-radius:3px;border:1px solid var(--line);background:var(--card)}
+.flag.bad{color:var(--bad);border-color:rgba(192,57,43,.4)}
+.flag.good{color:var(--good);border-color:rgba(47,138,90,.4)}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:12px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.panel h3{font:400 1.15rem var(--display);margin:0}
+.panel h4{font:700 .72rem var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:4px 0 0}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.act{display:flex;flex-direction:column;gap:2px;text-align:left;padding:.65em .75em;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font-family:var(--body);cursor:pointer;min-width:0}
+.act:hover:not(:disabled){border-color:var(--sea)}
+.act b{font-size:.92rem}
+.act small{color:var(--muted);font-size:.74rem;line-height:1.4}
+.act .cost{font:700 .68rem var(--mono);color:var(--sea)}
+.act:disabled{opacity:.42;cursor:default}
+.act.done{border-color:rgba(47,138,90,.5);background:rgba(47,138,90,.06)}
+.act.done .cost{color:var(--good)}
+.inv{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font:600 .8rem var(--body);padding:.3em .6em;border-radius:3px;background:var(--sand2)}
+.chip b{font-family:var(--mono)}
+.use{display:flex;flex-wrap:wrap;gap:6px}
+.use button{font:600 .8rem var(--body);padding:.4em .7em;border-radius:4px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.use button:disabled{opacity:.4;cursor:default}
+.log{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto}
+.log p{margin:0;font-size:.88rem;line-height:1.5}
+.log p .d{font:700 .7rem var(--mono);color:var(--muted);margin-right:.5em}
+.log p.bad{color:var(--bad)}.log p.good{color:var(--good)}
+.log p:first-child{font-weight:600}
+button:focus-visible{outline:2px solid var(--sea);outline-offset:2px}
+.ov{position:fixed;inset:0;background:rgba(43,36,24,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5}
+.sheet{width:min(100%,560px);background:var(--card);border-radius:10px;padding:24px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.eyebrow{font:700 .72rem var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--sun);margin:0}
+h1,h2{font-family:var(--display);font-weight:400;margin:0;line-height:1.05}
+h1{font-size:2.8rem}h1 span{color:var(--sea)}
+h2{font-size:2rem}
+.lead{margin:0;color:var(--muted);line-height:1.6}
+.go{font:400 1.2rem var(--display);background:var(--sea);color:#fff;border:0;border-radius:4px;padding:.5em 1.4em;cursor:pointer;align-self:flex-start}
+.go:hover{background:#185a72}
+.tips{margin:0;padding-left:1.1em;color:var(--muted);font-size:.88rem;line-height:1.6}
+.best{font:400 .8rem var(--mono);color:var(--muted);margin:0}
+@media (max-width:760px){.cols{grid-template-columns:1fr}.vitals{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+
+<main>
+  <div class="head"><div class="brand">표류 <span>7일</span></div><div class="when" id="when"></div></div>
+  <div class="scene"><canvas id="pic" width="960" height="320" aria-label="섬 풍경"></canvas><div class="slots" id="slots"></div></div>
+  <div class="vitals" id="vitals"></div>
+  <div class="flags" id="flags"></div>
+  <div class="cols">
+    <section class="panel"><h3 id="actTitle">어디로 갈까</h3><div class="grid" id="places"></div><h4>캠프에서</h4><div class="grid" id="camp"></div></section>
+    <section class="panel"><h3>가방</h3><div class="inv" id="inv"></div><h4>먹고 마시기 · 시간 안 듦</h4><div class="use" id="use"></div><h4>만들기 · 한 번에 시간 한 칸</h4><div class="grid" id="craft"></div></section>
+  </div>
+  <div class="log" id="log" aria-live="polite"></div>
+</main>
+
+<div class="ov" id="ovTitle">
+  <div class="sheet">
+    <p class="eyebrow">항해 일지 · 조난 첫날</p>
+    <h1>표류 <span>7일</span></h1>
+    <p class="lead">보급선이 폭풍에 뒤집혔고, 눈을 떠 보니 이름 모를 섬입니다. 배고픔과 목마름, 기력을 챙기며 섬을 뒤져 도구를 만들고, 지나가는 배에 신호를 보내거나 뗏목을 엮어 탈출하세요.</p>
+    <ul class="tips">
+      <li>하루는 아침 · 낮 · 저녁 · 밤 네 칸. 탐색과 제작은 한 칸씩 씁니다.</li>
+      <li>개울물은 그냥 마시면 탈이 날 수 있습니다. 불에 끓이세요.</li>
+      <li>은신처가 없으면 폭풍과 밤추위에 다칩니다.</li>
+      <li>신호탑에 불을 피워 두면 지나가는 배가 알아볼 수 있습니다.</li>
+    </ul>
+    <button class="go" id="startBtn">눈을 뜬다</button>
+    <p class="best" id="bestLine"></p>
+  </div>
+</div>
+<div class="ov" id="ovEnd" hidden>
+  <div class="sheet">
+    <p class="eyebrow" id="eEyebrow"></p>
+    <h2 id="eTitle"></h2>
+    <p class="lead" id="eLine"></p>
+    <button class="go" id="againBtn">다시 표류하기</button>
+  </div>
+</div>
+
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const rand = (a, b) => a + Math.random() * (b - a);
+const ri = (a, b) => Math.floor(rand(a, b + 1));
+const chance = p => Math.random() < p;
+const SLOT = ['아침', '낮', '저녁', '밤'];
+const NAMES = { wood: '나무', stone: '돌', vine: '덩굴', leaf: '야자잎', coconut: '코코넛', berry: '열매', fish: '날생선', cooked: '구운 생선', can: '통조림', raw: '개울물', water: '끓인 물' };
+let best = 0; try { best = +localStorage.getItem('island-drift-best') || 0; } catch (e) {}
+
+let S = null;
+function newGame() {
+  S = { day: 1, slot: 0, hp: 100, food: 70, water: 60, energy: 100, sick: 0,
+    inv: { wood: 0, stone: 0, vine: 0, leaf: 0, coconut: 1, berry: 0, fish: 0, cooked: 0, can: 0, raw: 0, water: 0 },
+    has: {}, fire: 0, raft: false, log: [], over: false, shipSeen: 0 };
+  say('모래사장에서 눈을 떴다. 주머니엔 코코넛 하나뿐. 우선 물과 먹을 것부터 찾아야 한다.');
+  render();
+}
+function say(t, cls) { S.log.unshift({ d: `${S.day}일 ${SLOT[S.slot]}`, t, cls }); if (S.log.length > 40) S.log.pop(); }
+const cap = () => S.has.bottle ? 4 : 0;
+
+/* ---------- places ---------- */
+const PLACES = [
+  { id: 'beach', name: '해변', desc: '떠밀려 온 나무, 코코넛, 가끔 쓸 만한 표류물', en: 10,
+    go() { const w = ri(1, 2), c = ri(0, 1); add('wood', w); add('coconut', c); let t = `떠밀려 온 나무 ${w}개${c ? ', 코코넛 1개' : ''}를 주웠다.`;
+      if (chance(0.22)) { const r = Math.random(); if (r < 0.35 && !S.has.bottle) { S.has.bottle = true; t += ' 모래 속에서 뚜껑 달린 플라스틱 병을 찾았다! 물을 담을 수 있다.'; } else if (r < 0.7) { add('can', 1); t += ' 찌그러진 통조림 하나가 밀려와 있었다.'; } else { add('vine', 3); t += ' 엉킨 밧줄 조각을 풀어 덩굴 대신 쓸 수 있겠다.'; } }
+      return t; } },
+  { id: 'palm', name: '야자숲', desc: '코코넛과 야자잎, 약간의 나무', en: 12,
+    go() { const c = ri(1, 3), l = ri(2, 3), w = 1 + (S.has.axe ? 1 : 0); add('coconut', c); add('leaf', l); add('wood', w); return `코코넛 ${c}개, 야자잎 ${l}장, 나무 ${w}개를 얻었다.`; } },
+  { id: 'jungle', name: '정글', desc: '나무와 덩굴, 열매가 많지만 뱀이 산다', en: 16,
+    go() { const w = ri(1, 2) + (S.has.axe ? 2 : 0), v = ri(2, 3), b = ri(0, 3); add('wood', w); add('vine', v); add('berry', b);
+      let t = `나무 ${w}개, 덩굴 ${v}개${b ? `, 열매 ${b}개` : ''}를 모았다.`;
+      if (chance(0.13)) { S.hp -= 15; t += ' 덤불 속 뱀에게 물렸다! (체력 -15)'; return [t, 'bad']; } return t; } },
+  { id: 'stream', name: '개울', desc: '맑아 보이는 물. 그냥 마시면 탈이 날 수도', en: 8,
+    go() { let t = '개울에서 물을 실컷 마셨다. (수분 +35)'; S.water += 35;
+      if (chance(0.3)) { S.sick = Math.max(S.sick, 2); t += ' 그런데 배가 꾸르륵거린다… 탈이 났다.'; }
+      if (S.has.bottle) { const n = cap() - S.inv.raw - S.inv.water; if (n > 0) { add('raw', n); t += ` 병에 개울물 ${n}잔을 담았다.`; } }
+      return [t, S.sick ? 'bad' : '']; } },
+  { id: 'rocks', name: '바위 언덕', desc: '돌이 많고 바다가 멀리까지 보인다', en: 14,
+    go() { const s = ri(2, 3); add('stone', s); let t = `돌 ${s}개를 캤다.`;
+      if (S.day >= 2 && chance(0.35)) t += ' 수평선 끝으로 배 한 척이 지나간다. 신호가 있었다면…'; return t; } },
+  { id: 'reef', name: '산호초', desc: '물고기가 많다. 작살이 있으면 훨씬 수월', en: 14,
+    go() { let t;
+      if (S.has.spear) { const f = chance(0.85) ? ri(1, 3) : 0; add('fish', f); t = f ? `작살로 물고기 ${f}마리를 잡았다.` : '물고기가 다 도망갔다.'; }
+      else { const f = chance(0.25) ? 1 : 0; add('fish', f); t = f ? '맨손으로 겨우 한 마리를 잡았다.' : '맨손으로는 한 마리도 못 잡았다. 작살이 필요하다.'; }
+      if (chance(S.has.spear ? 0.08 : 0.04)) { S.hp -= 20; t += ' 지느러미가 다가와 급히 빠져나오다 산호에 크게 베였다! (체력 -20)'; return [t, 'bad']; } return t; } }
+];
+function add(k, n) { if (!n) return; S.inv[k] = (S.inv[k] || 0) + n; }
+
+/* ---------- crafting ---------- */
+const CRAFT = [
+  { id: 'axe', name: '돌도끼', need: { wood: 1, stone: 2, vine: 1 }, desc: '나무를 두 배로 얻습니다.' },
+  { id: 'spear', name: '작살', need: { wood: 2, stone: 1, vine: 1 }, desc: '산호초에서 물고기를 잘 잡습니다.' },
+  { id: 'bottle', name: '코코넛 물통', need: { coconut: 2, vine: 1 }, desc: '물을 4잔까지 담아 다닙니다.' },
+  { id: 'fireplace', name: '모닥불 자리', need: { wood: 3, stone: 3 }, desc: '불을 피워 요리하고 물을 끓이고 밤을 견딥니다.' },
+  { id: 'shelter', name: '은신처', need: { wood: 5, leaf: 6, vine: 3 }, desc: '잠이 깊어지고 폭풍과 밤추위를 막습니다.' },
+  { id: 'signal', name: '신호탑', need: { wood: 6, vine: 4, leaf: 2 }, req: 'fireplace', desc: '불이 피어 있으면 지나가는 배가 알아봅니다.' },
+  { id: 'raft', name: '뗏목', need: { wood: 12, vine: 8, leaf: 4 }, req: 'axe', desc: '바다로 직접 탈출을 시도할 수 있습니다.' }
+];
+const canPay = need => Object.entries(need).every(([k, v]) => S.inv[k] >= v);
+const pay = need => Object.entries(need).forEach(([k, v]) => S.inv[k] -= v);
+
+/* ---------- time ---------- */
+function spend(energy, label) {
+  S.energy -= energy; S.food -= 7; S.water -= S.slot === 1 ? 12 : 8;
+  if (S.sick > 0) { S.hp -= 5; S.water -= 5; }
+  if (S.fire > 0 && S.slot === 1 && chance(0.18) && !S.has.shelter) { /* daytime fire keeps burning */ }
+  hurtFromNeeds();
+  S.slot++;
+  if (S.slot === 1) dayEvents();
+  clamp(); checkDeath();
+}
+function hurtFromNeeds() {
+  if (S.food <= 0) { S.hp -= 10; say('배가 너무 고파 손이 떨린다. (체력 -10)', 'bad'); }
+  if (S.water <= 0) { S.hp -= 15; say('입술이 갈라지고 머리가 핑 돈다. (체력 -15)', 'bad'); }
+  if (S.energy <= 0) { S.hp -= 8; say('기진맥진해 쓰러질 것 같다. (체력 -8)', 'bad'); }
+}
+function clamp() { for (const k of ['hp', 'food', 'water', 'energy']) S[k] = Math.max(0, Math.min(100, S[k])); }
+function dayEvents() {
+  // a ship may pass around midday
+  if (S.day >= 2 && chance(0.3)) {
+    S.shipSeen++;
+    if (S.has.signal && S.fire > 0) return win('signal');
+    if (S.fire > 0 && chance(0.3)) return win('smoke');
+    say(S.fire > 0 ? '배가 지나갔다. 연기를 봤을까? …그냥 지나쳐 갔다.' : '수평선에 배가 보였지만 신호를 보낼 방법이 없었다.', 'bad');
+  }
+  if (chance(0.22)) {
+    say('소나기가 쏟아졌다.' + (S.has.bottle ? ' 물통에 빗물을 받았다.' : '') + (S.fire > 0 && !S.has.shelter ? ' 지붕 없는 모닥불이 꺼졌다.' : ''), '');
+    if (S.has.bottle) S.inv.water = Math.min(cap() - S.inv.raw, S.inv.water + 2);
+    S.water += 10; if (!S.has.shelter) S.fire = 0;
+  }
+  if (chance(0.12) && (S.inv.coconut + S.inv.berry + S.inv.cooked > 1)) {
+    const lost = Math.min(2, S.inv.coconut + S.inv.berry); S.inv.berry = Math.max(0, S.inv.berry - 2); S.inv.coconut = Math.max(0, S.inv.coconut - Math.max(0, 2 - lost)); say('원숭이 떼가 캠프를 뒤져 먹을 것을 훔쳐 갔다!', 'bad');
+  }
+}
+function sleep() {
+  const stormy = S.day >= 3 && chance(0.18);
+  let t = '';
+  const gain = S.has.shelter ? 85 : 55; S.energy += gain; S.food -= 12; S.water -= 15;
+  if (S.sick > 0) { S.sick--; if (!S.sick) t += '배앓이가 나았다. '; }
+  if (stormy) {
+    if (S.has.shelter) t += '밤새 폭풍이 몰아쳤지만 은신처 안에서 버텼다. ';
+    else { S.hp -= 22; const lost = Math.min(S.inv.leaf, 3); S.inv.leaf -= lost; t += '밤새 폭풍이 몰아쳐 비바람을 그대로 맞았다! (체력 -22) '; }
+    S.fire = 0;
+  } else if (S.fire > 0) { S.fire--; t += '모닥불 곁에서 따뜻하게 잤다. '; S.hp += 8; }
+  else if (!S.has.shelter) { S.hp -= 8; t += '맨바닥에서 추위에 떨며 잤다. (체력 -8) '; }
+  else t += '은신처에서 푹 잤다. ';
+  if (S.food > 40 && S.water > 40 && !S.sick) { S.hp += 10; t += '몸이 조금 회복됐다.'; }
+  S.day++; S.slot = 0;
+  say(t.trim(), stormy && !S.has.shelter ? 'bad' : '');
+  hurtFromNeeds(); clamp(); checkDeath();
+  if (!S.over && S.day > 15) win('fisher');
+  if (!S.over && S.day === 8) say('벌써 일주일째다. 버티기만 해서는 안 된다. 신호탑이나 뗏목을 서둘러야 한다.');
+}
+
+/* ---------- actions ---------- */
+function goPlace(p) {
+  if (S.slot >= 3 || S.over) return;
+  if (S.energy < 5) { say('너무 지쳐 움직일 수 없다. 쉬거나 자야 한다.', 'bad'); return render(); }
+  const r = p.go(); const [t, c] = Array.isArray(r) ? r : [r, ''];
+  say(`[${p.name}] ${t}`, c); spend(p.en); render();
+}
+function craft(c) {
+  if (S.slot >= 3 || S.over || !canPay(c.need) || S.has[c.id] || (c.req && !S.has[c.req])) return;
+  pay(c.need); S.has[c.id] = true;
+  say(`${c.name}을(를) 만들었다! ${c.desc}`, 'good');
+  if (c.id === 'fireplace') { S.fire = 1; say('불씨를 살려 모닥불을 피웠다. 나무를 넣으면 더 오래 탄다.'); }
+  spend(8); render();
+}
+function rest() { if (S.slot >= 3 || S.over) return; S.energy += 25; say('그늘에서 한숨 쉬었다. (기력 +25)'); spend(0); render(); }
+function feed() { if (S.over || S.inv.wood < 2 || !S.has.fireplace) return; S.inv.wood -= 2; S.fire += 1; say(`모닥불에 나무를 넣었다. 불이 ${S.fire}밤 더 탄다.`); render(); }
+function raftGo() {
+  if (!S.has.raft || S.over || S.slot >= 3) return;
+  let p = 0.3; if (S.inv.water + S.inv.raw >= 3) p += 0.2; if (S.inv.cooked + S.inv.can + S.inv.coconut >= 3) p += 0.2; if (S.hp >= 60) p += 0.1;
+  if (chance(p)) return win('raft');
+  S.hp -= 40; S.has.raft = false; S.water -= 20; S.food -= 15; clamp();
+  say('뗏목을 띄웠지만 큰 파도에 뒤집혀 간신히 헤엄쳐 돌아왔다. 뗏목은 산산조각 났다. (체력 -40)', 'bad');
+  S.slot = 3; checkDeath(); render();
+}
+const FOODS = [
+  { k: 'coconut', label: '코코넛 깨 먹기', f: 15, w: 15 },
+  { k: 'berry', label: '열매 먹기', f: 8, w: 4, risk: 0.12 },
+  { k: 'fish', label: '날생선 먹기', f: 18, risk: 0.35 },
+  { k: 'cooked', label: '구운 생선 먹기', f: 30 },
+  { k: 'can', label: '통조림 따기', f: 35, w: 5 },
+  { k: 'water', label: '끓인 물 마시기', w: 30 },
+  { k: 'raw', label: '개울물 마시기', w: 30, risk: 0.3 }
+];
+function eat(o) {
+  if (S.inv[o.k] <= 0 || S.over) return;
+  S.inv[o.k]--; S.food += o.f || 0; S.water += o.w || 0;
+  let t = `${NAMES[o.k]}을(를) 먹었다.`;
+  if (o.risk && chance(o.risk)) { S.sick = Math.max(S.sick, 2); t += ' 속이 뒤집힌다… 탈이 났다.'; say(t, 'bad'); }
+  else say(t);
+  clamp(); render();
+}
+function cook() { if (!S.fire || S.inv.fish <= 0) return; const n = S.inv.fish; S.inv.fish = 0; S.inv.cooked += n; say(`생선 ${n}마리를 모닥불에 구웠다.`); render(); }
+function boil() { if (!S.fire || S.inv.raw <= 0) return; const n = S.inv.raw; S.inv.raw = 0; S.inv.water += n; say(`개울물 ${n}잔을 끓였다. 이제 안심하고 마실 수 있다.`); render(); }
+
+/* ---------- end ---------- */
+function checkDeath() { if (S.hp <= 0 && !S.over) end(false); }
+function win(how) {
+  const msg = { signal: ['신호탑 구조', '배가 신호탑의 불꽃을 보았다!', '불꽃과 연기를 본 화물선이 뱃머리를 돌렸습니다. 구명정이 해변에 닿습니다.'],
+    smoke: ['연기 구조', '모닥불 연기를 본 배가 다가온다!', '희미한 연기를 본 어부가 방향을 틀었습니다. 운이 좋았습니다.'],
+    raft: ['뗏목 탈출', '뗏목으로 바다를 건넜다!', '이틀 밤낮을 노 저어 마침내 등대 불빛이 보이는 해안에 닿았습니다.'],
+    fisher: ['어선 구조', '보름 만에 어선이 섬에 들렀다', '15일을 버틴 끝에 물을 길러 들른 어선에 발견되었습니다.'] }[how];
+  end(true, msg);
+}
+function end(won, msg) {
+  S.over = true;
+  const days = S.day;
+  if (won && (best === 0 || days < best)) { best = days; try { localStorage.setItem('island-drift-best', String(best)); } catch (e) {} }
+  $('eEyebrow').textContent = won ? `${days}일째 · ${msg[0]}` : `${days}일째 · 조난 기록 끝`;
+  $('eTitle').textContent = won ? msg[1] : '섬에서 쓰러졌습니다';
+  $('eLine').textContent = won ? `${msg[2]} 가장 빠른 탈출 기록: ${best}일.` : '목마름과 배고픔은 생각보다 빨리 찾아옵니다. 첫날은 개울과 야자숲부터, 불은 되도록 빨리 피우세요.';
+  say(won ? msg[1] : '눈앞이 흐려진다…', won ? 'good' : 'bad');
+  render(); $('ovEnd').hidden = false; $('againBtn').focus();
+}
+
+/* ---------- render ---------- */
+function render() {
+  $('when').innerHTML = `<b>${S.day}일째</b> · ${SLOT[S.slot]}`;
+  $('slots').innerHTML = SLOT.map((s, i) => `<i class="${i === S.slot ? 'now' : i < S.slot ? 'done' : ''}">${s}</i>`).join('');
+  const V = [['체력', 'hp', '#c0392b'], ['포만감', 'food', '#e8892c'], ['수분', 'water', '#1f6f8b'], ['기력', 'energy', '#3f7d4a']];
+  $('vitals').innerHTML = V.map(([n, k, c]) => `<div class="vital ${S[k] < 25 ? 'low' : ''}"><span>${n}<b>${Math.round(S[k])}</b></span><div class="vbar"><i style="width:${S[k]}%;background:${c}"></i></div></div>`).join('');
+  const fl = [];
+  if (S.sick) fl.push(['bad', `배앓이 (${S.sick}일)`]);
+  if (S.has.fireplace) fl.push([S.fire ? 'good' : 'bad', S.fire ? `모닥불 · ${S.fire}밤` : '모닥불 꺼짐']);
+  for (const c of CRAFT) if (S.has[c.id] && c.id !== 'fireplace') fl.push(['good', c.name]);
+  if (S.has.bottle && !S.has.bottle_crafted) { }
+  $('flags').innerHTML = fl.map(([c, t]) => `<span class="flag ${c}">${t}</span>`).join('');
+  const night = S.slot >= 3;
+  $('actTitle').textContent = night ? '밤이 됐다' : '어디로 갈까';
+  $('places').innerHTML = PLACES.map(p => `<button class="act" data-p="${p.id}" ${night || S.over ? 'disabled' : ''}><b>${p.name}</b><small>${p.desc}</small><span class="cost">기력 -${p.en}</span></button>`).join('');
+  $('places').querySelectorAll('.act').forEach(b => b.onclick = () => goPlace(PLACES.find(p => p.id === b.dataset.p)));
+  const camp = [];
+  if (night) camp.push(['sleep', '잠자기', S.has.shelter ? '은신처에서 푹 잡니다.' : '맨바닥에서 잡니다. 춥습니다.', '다음 날로']);
+  else camp.push(['rest', '그늘에서 쉬기', '기력을 25 되찾습니다.', '시간 한 칸']);
+  if (S.has.fireplace) camp.push(['feed', '불에 나무 넣기', `나무 2개 → 불이 한 밤 더 탑니다. (지금 ${S.fire}밤)`, '시간 안 듦', S.inv.wood < 2]);
+  if (S.has.raft) camp.push(['raft', '뗏목 띄우기', '물과 음식이 넉넉할수록 성공 확률이 높습니다.', '모험', night]);
+  $('camp').innerHTML = camp.map(([id, n, d, c, dis]) => `<button class="act" data-c="${id}" ${dis || S.over ? 'disabled' : ''}><b>${n}</b><small>${d}</small><span class="cost">${c}</span></button>`).join('');
+  $('camp').querySelectorAll('.act').forEach(b => b.onclick = () => ({ sleep: () => { sleep(); render(); }, rest, feed, raft: raftGo })[b.dataset.c]());
+  const items = Object.entries(S.inv).filter(([, v]) => v > 0);
+  $('inv').innerHTML = items.length ? items.map(([k, v]) => `<span class="chip">${NAMES[k]} <b>${v}</b></span>`).join('') + (S.has.bottle ? `<span class="chip">물통 <b>${S.inv.raw + S.inv.water}/${cap()}</b></span>` : '') : '<span class="chip">비어 있음</span>';
+  const uses = FOODS.filter(o => S.inv[o.k] > 0).map(o => `<button data-k="${o.k}" ${S.over ? 'disabled' : ''}>${o.label}${o.risk ? ' ⚠' : ''}</button>`);
+  if (S.inv.fish > 0) uses.push(`<button data-x="cook" ${S.fire ? '' : 'disabled'}>생선 굽기${S.fire ? '' : ' (불 필요)'}</button>`);
+  if (S.inv.raw > 0) uses.push(`<button data-x="boil" ${S.fire ? '' : 'disabled'}>물 끓이기${S.fire ? '' : ' (불 필요)'}</button>`);
+  $('use').innerHTML = uses.join('') || '<span class="chip">먹을 것이 없습니다</span>';
+  $('use').querySelectorAll('button').forEach(b => b.onclick = () => b.dataset.x === 'cook' ? cook() : b.dataset.x === 'boil' ? boil() : eat(FOODS.find(o => o.k === b.dataset.k)));
+  $('craft').innerHTML = CRAFT.map(c => {
+    const done = S.has[c.id], need = Object.entries(c.need).map(([k, v]) => `${NAMES[k]} ${Math.min(S.inv[k], v)}/${v}`).join(' · ');
+    const dis = done || night || S.over || !canPay(c.need) || (c.req && !S.has[c.req]);
+    return `<button class="act ${done ? 'done' : ''}" data-id="${c.id}" ${dis ? 'disabled' : ''}><b>${c.name}</b><small>${done ? c.desc : (c.req && !S.has[c.req] ? `${CRAFT.find(x => x.id === c.req).name}이(가) 먼저 필요합니다. ` : '') + need}</small><span class="cost">${done ? '완성' : '시간 한 칸'}</span></button>`;
+  }).join('');
+  $('craft').querySelectorAll('.act').forEach(b => b.onclick = () => craft(CRAFT.find(c => c.id === b.dataset.id)));
+  $('log').innerHTML = S.log.map(l => `<p class="${l.cls || ''}"><span class="d">${l.d}</span>${l.t}</p>`).join('');
+  drawPic();
+}
+
+/* ---------- picture ---------- */
+const pic = $('pic'), g = pic.getContext('2d');
+const SKY = [['#f6c99a', '#9fd3e6'], ['#8fd0f0', '#d8f1fa'], ['#f08a5d', '#f6c98a'], ['#0f1c3a', '#2a3d6a']];
+function drawPic() {
+  const W = 960, H = 320, s = S ? S.slot : 1, [top, hor] = SKY[s];
+  const sk = g.createLinearGradient(0, 0, 0, 180); sk.addColorStop(0, s === 3 ? top : hor); sk.addColorStop(1, s === 3 ? hor : top);
+  g.fillStyle = sk; g.fillRect(0, 0, W, 190);
+  if (s === 3) { g.fillStyle = '#fff'; for (let i = 0; i < 50; i++) g.fillRect((i * 197) % W, (i * 71) % 160, 1.5, 1.5); g.fillStyle = '#f4f1e0'; g.beginPath(); g.arc(800, 60, 18, 0, 7); g.fill(); }
+  else { const sx = [150, 480, 820][s], sy = [120, 50, 130][s]; g.fillStyle = s === 2 ? '#ffb36b' : '#fff2c8'; g.beginPath(); g.arc(sx, sy, 26, 0, 7); g.fill(); }
+  const sea = g.createLinearGradient(0, 180, 0, H); sea.addColorStop(0, s === 3 ? '#0d2a45' : '#2a8fae'); sea.addColorStop(1, s === 3 ? '#081a2e' : '#1f6f8b');
+  g.fillStyle = sea; g.fillRect(0, 180, W, H - 180);
+  g.strokeStyle = 'rgba(255,255,255,0.25)'; g.lineWidth = 1.5; for (let i = 0; i < 14; i++) { const x = (i * 131) % W, y = 200 + (i * 37) % 100; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 4, x + 20, y); g.stroke(); }
+  if (S && S.shipSeen && s < 3) { g.fillStyle = '#3b3f46'; g.fillRect(860, 176, 34, 6); g.fillRect(872, 168, 10, 8); }
+  // island
+  g.fillStyle = s === 3 ? '#6b6150' : '#e9d29b'; g.beginPath(); g.ellipse(430, 270, 360, 70, 0, 0, 7); g.fill();
+  g.fillStyle = s === 3 ? '#1f3a26' : '#3f7d4a'; g.beginPath(); g.ellipse(330, 228, 200, 46, 0, Math.PI, 0); g.fill();
+  g.fillStyle = s === 3 ? '#3d3a35' : '#8a8478'; g.beginPath(); g.moveTo(560, 250); g.lineTo(620, 170); g.lineTo(700, 250); g.fill();
+  const palm = (x, y, h) => { g.strokeStyle = s === 3 ? '#3a2e20' : '#7a5a3a'; g.lineWidth = 6; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - h / 2, x + 6, y - h); g.stroke(); g.strokeStyle = s === 3 ? '#183020' : '#2f7a3a'; g.lineWidth = 5; for (const a of [-2.6, -2, -1.2, -0.5, 0.1]) { g.beginPath(); g.moveTo(x + 6, y - h); g.quadraticCurveTo(x + 6 + Math.cos(a) * 30, y - h + Math.sin(a) * 20 - 10, x + 6 + Math.cos(a) * 50, y - h + Math.sin(a) * 30 + 10); g.stroke(); } };
+  palm(200, 240, 90); palm(260, 236, 70); palm(470, 250, 80);
+  if (!S) return;
+  // camp structures
+  if (S.has.shelter) { g.fillStyle = '#7a5a3a'; g.beginPath(); g.moveTo(330, 280); g.lineTo(370, 236); g.lineTo(410, 280); g.fill(); g.fillStyle = '#4f8a3a'; g.beginPath(); g.moveTo(320, 282); g.lineTo(370, 230); g.lineTo(420, 282); g.lineTo(410, 282); g.lineTo(370, 242); g.lineTo(330, 282); g.fill(); }
+  if (S.has.fireplace) { g.fillStyle = '#8a8478'; for (let i = 0; i < 6; i++) { g.beginPath(); g.arc(440 + Math.cos(i) * 12, 286 + Math.sin(i) * 4, 4, 0, 7); g.fill(); } if (S.fire) { g.fillStyle = '#ffb347'; g.beginPath(); g.moveTo(432, 284); g.quadraticCurveTo(440, 256, 448, 284); g.fill(); g.fillStyle = '#ff6a2a'; g.beginPath(); g.moveTo(436, 284); g.quadraticCurveTo(440, 266, 444, 284); g.fill(); if (s === 3) { const gl = g.createRadialGradient(440, 280, 0, 440, 280, 90); gl.addColorStop(0, 'rgba(255,170,80,0.45)'); gl.addColorStop(1, 'rgba(255,170,80,0)'); g.fillStyle = gl; g.fillRect(340, 190, 200, 130); } } }
+  if (S.has.signal) { g.strokeStyle = '#6b4f2e'; g.lineWidth = 4; g.beginPath(); g.moveTo(610, 250); g.lineTo(630, 150); g.lineTo(650, 250); g.moveTo(616, 220); g.lineTo(644, 220); g.stroke(); if (S.fire) { g.fillStyle = '#ff8a3a'; g.beginPath(); g.arc(630, 146, 9, 0, 7); g.fill(); g.fillStyle = 'rgba(120,120,120,0.35)'; for (let i = 0; i < 4; i++) { g.beginPath(); g.arc(630 + i * 8, 126 - i * 18, 8 + i * 4, 0, 7); g.fill(); } } }
+  if (S.has.raft) { g.fillStyle = '#9a7a4a'; for (let i = 0; i < 6; i++) g.fillRect(720 + i * 9, 292, 7, 26); g.fillStyle = '#6b4f2e'; g.fillRect(716, 298, 60, 4); g.fillRect(716, 310, 60, 4); }
+  // castaway
+  const x = 520, y = 292; g.fillStyle = s === 3 ? '#1a1510' : '#3b2f22';
+  g.beginPath(); g.arc(x, y - 30, 6, 0, 7); g.fill(); g.fillRect(x - 3, y - 24, 6, 16); g.fillRect(x - 5, y - 8, 3, 9); g.fillRect(x + 2, y - 8, 3, 9);
+}
+
+$('startBtn').onclick = () => { $('ovTitle').hidden = true; newGame(); };
+$('againBtn').onclick = () => { $('ovEnd').hidden = true; newGame(); };
+$('bestLine').textContent = best ? `가장 빠른 탈출: ${best}일째` : '';
+drawPic();
+})();
+</script>

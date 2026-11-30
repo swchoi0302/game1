@@ -1,0 +1,384 @@
+<title>열두 개의 방</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Gowun+Dodum&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: a row of 12 doors as the progress map on top, one lock "plate" in the middle holding the current riddle, answer + hint row beneath. Single look: old vault, brass on deep teal. */
+:root {
+  --vault: #0f2226;
+  --plate: #17333a;
+  --rim: #2c535b;
+  --brass: #d9a846;
+  --text: #eef3ef;
+  --muted: #93b0ad;
+  --ok: #7fe0a8;
+  --bad: #ff7a6b;
+  --display: "Black Han Sans", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --body: "Gowun Dodum", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  background: var(--vault); color: var(--text); font-family: var(--body); font-size: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 20px 40px;
+}
+.wrap { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; justify-content: space-between; align-items: end; flex-wrap: wrap; gap: 10px; }
+h1 { font-family: var(--display); font-weight: 400; font-size: 2.2rem; margin: 0; color: var(--brass); letter-spacing: .03em; }
+.stats { display: flex; gap: 18px; font-family: var(--mono); font-size: .9rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats b { color: var(--text); font-weight: 500; }
+
+.doors { display: grid; grid-template-columns: repeat(12, 1fr); gap: 6px; }
+.door {
+  aspect-ratio: 3 / 5; max-width: 100%; border-radius: 6px 6px 2px 2px; border: 2px solid var(--rim);
+  background: var(--plate); display: flex; align-items: center; justify-content: center;
+  font-family: var(--mono); font-size: .75rem; color: var(--muted); position: relative;
+}
+.door.done { background: var(--brass); border-color: var(--brass); color: var(--vault); }
+.door.now { border-color: var(--brass); color: var(--brass); box-shadow: 0 0 0 3px rgba(217, 168, 70, .25); }
+.door::after { content: ""; position: absolute; right: 18%; top: 55%; width: 3px; height: 3px; border-radius: 50%; background: currentColor; }
+
+.plate {
+  background: var(--plate); border: 2px solid var(--rim); border-radius: 14px; padding: 22px 22px 20px;
+  display: flex; flex-direction: column; gap: 14px; position: relative;
+}
+.plate.shake { animation: shake .35s; }
+@keyframes shake { 20%,60% { transform: translateX(-6px) } 40%,80% { transform: translateX(6px) } }
+.plate.pass { border-color: var(--ok); }
+.eyebrow { font-family: var(--mono); font-size: .78rem; letter-spacing: .14em; color: var(--brass); text-transform: uppercase; }
+.plate h2 { font-family: var(--display); font-weight: 400; font-size: 1.6rem; margin: 0; text-wrap: balance; }
+.q { line-height: 1.75; margin: 0; max-width: 60ch; white-space: pre-line; }
+.q code { font-family: var(--mono); background: var(--vault); padding: 1px 6px; border-radius: 4px; color: var(--brass); }
+.answer { display: flex; gap: 10px; flex-wrap: wrap; }
+.answer input {
+  flex: 1 1 160px; min-width: 0; font-family: var(--mono); font-size: 1.4rem; letter-spacing: .2em; text-align: center;
+  background: var(--vault); color: var(--text); border: 2px solid var(--rim); border-radius: 8px; padding: 10px;
+}
+.answer input:focus { outline: none; border-color: var(--brass); }
+.choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(90px, 1fr)); gap: 8px; }
+button {
+  font-family: var(--display); font-size: 1.1rem; border-radius: 8px; border: 2px solid var(--brass);
+  background: transparent; color: var(--brass); padding: 10px 18px; cursor: pointer;
+}
+button.solid { background: var(--brass); color: var(--vault); }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+.choices button { font-family: var(--body); font-size: 1rem; color: var(--text); border-color: var(--rim); }
+.choices button:hover { border-color: var(--brass); }
+.feedback { min-height: 1.6em; margin: 0; line-height: 1.6; }
+.feedback.ok { color: var(--ok); } .feedback.bad { color: var(--bad); }
+.hint { background: var(--vault); border-left: 3px solid var(--brass); padding: 8px 12px; border-radius: 0 6px 6px 0; line-height: 1.6; margin: 0; }
+.tools { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; align-items: center; }
+.tools small { color: var(--muted); }
+.center { text-align: center; align-items: center; }
+.big { font-family: var(--display); font-size: 3rem; color: var(--brass); margin: 0; font-variant-numeric: tabular-nums; }
+.row-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.rules { margin: 0; padding-left: 1.2em; line-height: 1.8; color: var(--muted); text-align: left; }
+@media (max-width: 480px) { .doors { grid-template-columns: repeat(6, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .plate.shake { animation: none; } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>열두 개의 방</h1>
+    <div class="stats"><span>점수 <b id="score">0</b></span><span>힌트 <b id="hints">3</b></span><span id="clock">00:00</span></div>
+  </header>
+  <div class="doors" id="doors" aria-label="진행 상황"></div>
+  <section class="plate" id="plate" aria-live="polite"></section>
+</div>
+
+<script>
+(() => {
+  const HIGH = [
+    { title: '자기 자신의 거듭제곱', type: 'input',
+      q: '문에 숫자가 새겨져 있다.\n<code>1 · 4 · 27 · 256 · 3125 · ?</code>\n물음표에 들어갈 숫자는?',
+      a: ['46656'], hint: '27 = 3³, 256 = 4⁴. 몇 번째 수인지와 지수를 비교해 보세요.',
+      why: 'n번째 수는 nⁿ. 여섯 번째는 6⁶ = 46656.' },
+    { title: '추리 자물쇠', type: 'input',
+      q: '세 자리 자물쇠 옆에 실패한 시도가 적혀 있다. 비밀번호의 세 숫자는 서로 다르다.\n<code>682</code> 하나는 맞고 자리도 맞다\n<code>614</code> 하나는 맞지만 자리가 틀렸다\n<code>206</code> 둘은 맞지만 둘 다 자리가 틀렸다\n<code>738</code> 하나도 맞지 않다\n<code>380</code> 하나는 맞지만 자리가 틀렸다',
+      a: ['042'], hint: '738에서 7, 3, 8이 빠져요. 그러면 380에서 맞는 숫자는 0뿐이고, 682에서 맞는 숫자는 6 아니면 2예요.',
+      why: '7·3·8이 빠지니 380에서 맞는 건 0이고 셋째 자리가 아니다. 206에서 0은 둘째 자리도 아니니 첫째 자리. 682에서 맞는 숫자는 제자리여야 하는데 첫째 자리는 0이므로 2가 셋째 자리. 614에서는 4가 둘째 자리. 그래서 042.' },
+    { title: '거울 속 시계', type: 'input', show: '9시 25분',
+      q: '거울에 비친 벽시계를 보니 2시 35분처럼 보인다.\n실제 시각은? (예: 10시 05분이면 1005)',
+      a: ['925'], hint: '거울 속 시각과 실제 시각을 더하면 항상 12시가 돼요.',
+      why: '12:00 − 2:35 = 9:25. 바늘 각도가 좌우로 뒤집히기 때문.' },
+    { title: '주사위 금고', type: 'input',
+      q: '주사위 두 개를 동시에 던질 때, 나온 두 눈의 곱이 짝수일 확률을 기약분수 <code>p/q</code>로 나타냈다.\n금고 비밀번호는 <code>p + q</code>.',
+      a: ['7'], hint: '여사건을 생각하세요. 곱이 홀수가 되려면 두 눈이 모두 홀수여야 해요.',
+      why: '곱이 홀수일 확률은 (1/2)² = 1/4. 짝수일 확률은 3/4, p + q = 7.' },
+    { title: '나머지의 방', type: 'input',
+      q: '<code>2¹⁰⁰</code>을 7로 나눈 나머지는?',
+      a: ['2'], hint: '2³ = 8을 7로 나눈 나머지는 1이에요.',
+      why: '2³ ≡ 1 (mod 7)이고 100 = 3 × 33 + 1이므로 2¹⁰⁰ ≡ 2.' },
+    { title: '일의 자리 다이얼', type: 'input',
+      q: '<code>7²⁰²⁶</code>의 일의 자리 숫자는?',
+      a: ['9'], hint: '7, 49, 343, 2401… 일의 자리가 몇 번마다 반복될까요?',
+      why: '일의 자리는 7, 9, 3, 1이 4주기로 반복. 2026 ÷ 4의 나머지는 2이므로 9.' },
+    { title: '세 명의 용의자', type: 'choice', choices: ['A', 'B', 'C'],
+      q: '열쇠를 훔친 범인은 A, B, C 중 한 명이다.\nA: "범인은 B야."\nB: "나는 범인이 아니야."\nC: "나는 범인이 아니야."\n세 명 중 <b>단 한 명만</b> 참말을 했다. 범인은?',
+      a: ['C'], hint: '범인을 A, B, C로 하나씩 가정하고 참말한 사람 수를 세어 보세요.',
+      why: '범인이 A나 B면 참말한 사람이 둘. 범인이 C일 때만 B 한 명이 참말.' },
+    { title: '열 칸 계단', type: 'input', unit: '가지',
+      q: '탈출구까지 계단이 10칸 있다. 한 번에 1칸 또는 2칸씩 오를 수 있다.\n10칸을 오르는 방법은 모두 몇 가지?',
+      a: ['89'], hint: 'n칸에 도착하는 방법 수 = (n−1)칸 방법 수 + (n−2)칸 방법 수.',
+      why: '1, 2, 3, 5, 8, 13, 21, 34, 55, 89. 피보나치 수열.' },
+    { title: '시계 바늘 각도', type: 'input', unit: '도',
+      q: '3시 40분에 시침과 분침이 이루는 각 중 작은 쪽은 몇 도일까?',
+      a: ['130'], hint: '분침은 1분에 6°, 시침은 1분에 0.5°씩 움직여요.',
+      why: '분침 240°, 시침 90° + 20° = 110°. 차이는 130°.' },
+    { title: '컴퓨터의 언어', type: 'input',
+      q: '낡은 컴퓨터 화면에 <code>11011</code>이 깜빡인다.\n옆 메모: "컴퓨터가 읽는 방식으로 읽어라."\n이 수를 십진법으로 바꾸면?',
+      a: ['27'], hint: '컴퓨터는 0과 1, 즉 이진법을 써요.',
+      why: '16 + 8 + 0 + 2 + 1 = 27.' },
+    { title: '전구 100개', type: 'input', unit: '개',
+      q: '꺼진 전구 100개가 1번부터 100번까지 있다. 1번 사람부터 100번 사람까지 차례로 들어와서, k번 사람은 k의 배수 번호 전구의 스위치를 모두 한 번씩 누른다.\n100명이 모두 지나간 뒤 켜져 있는 전구는 몇 개?',
+      a: ['10'], hint: '전구 하나의 스위치가 눌리는 횟수는 그 번호의 약수 개수예요. 약수 개수가 홀수인 수는?',
+      why: '약수 개수가 홀수인 수는 제곱수뿐. 1, 4, 9, …, 100으로 10개.' },
+    { title: '마지막 금고', type: 'input',
+      q: '네 자리 금고. 문에 새겨진 글:\n<code>ABCD × 4 = DCBA</code>\n서로 다른 숫자 A, B, C, D로 된 네 자리 수 ABCD는?',
+      a: ['2178'], hint: 'ABCD × 4가 네 자리이므로 A는 1 또는 2. DCBA는 4의 배수라서 짝수이니 A = 2.',
+      why: 'A = 2이면 D는 8 또는 9인데, 4D의 일의 자리가 2여야 하므로 D = 8. 나머지를 맞추면 2178 × 4 = 8712.' }
+  ];
+
+  const UNI = [
+    { title: '감마 함수의 문', type: 'input',
+      q: '문에 적분이 새겨져 있다.\n<code>∫₀^∞ x⁴ e⁻ˣ dx</code>\n값은?',
+      a: ['24'], hint: '부분적분을 반복하거나, 감마 함수 Γ(n+1) = n! 을 떠올리세요.',
+      why: 'Γ(5) = 4! = 24.' },
+    { title: '극한의 자물쇠', type: 'input',
+      q: '<code>lim(n→∞) (1 + 2/n)^(5n) = eᵏ</code>\n자물쇠 번호는 k.',
+      a: ['10'], hint: 'lim (1 + a/n)ⁿ = eᵃ 를 쓰세요.',
+      why: '(1 + 2/n)ⁿ → e² 이고 그 5제곱이므로 e¹⁰.' },
+    { title: '행렬식 금고', type: 'input',
+      q: '금고 문에 행렬이 있다.\n<code>⎡2 1 0⎤</code>\n<code>⎢1 3 1⎥</code>\n<code>⎣0 1 4⎦</code>\n이 행렬의 행렬식(det)은?',
+      a: ['18'], hint: '첫 행으로 여인수 전개를 해 보세요. 세 번째 항은 0이에요.',
+      why: '2·(3·4 − 1·1) − 1·(1·4 − 1·0) = 22 − 4 = 18.' },
+    { title: '고유값의 방', type: 'input',
+      q: '<code>A = [[4, 1], [2, 3]]</code>\n행렬 A의 두 고유값 중 큰 값은?',
+      a: ['5'], hint: '고유값의 합은 대각합(7), 곱은 행렬식(10)이에요.',
+      why: 'λ² − 7λ + 10 = 0, λ = 5 또는 2.' },
+    { title: '오일러의 문', type: 'input',
+      q: '1부터 360까지의 자연수 중 360과 서로소인 수는 몇 개일까?\n(오일러 피 함수 φ(360))',
+      a: ['96'], hint: '360 = 2³ · 3² · 5. φ(n) = n·∏(1 − 1/p).',
+      why: '360 · (1/2) · (2/3) · (4/5) = 96.' },
+    { title: '손자의 금고', type: 'input',
+      q: '어떤 자연수를 3으로 나누면 나머지 2, 5로 나누면 나머지 3, 7로 나누면 나머지 2.\n이런 수 중 가장 작은 것은?',
+      a: ['23'], hint: '중국인의 나머지 정리. 3과 7로 나눈 나머지가 모두 2이니, 21k + 2 꼴이에요.',
+      why: '21k + 2 중 5로 나눈 나머지가 3인 가장 작은 수는 k = 1일 때 23.' },
+    { title: '엉뚱한 봉투', type: 'input', unit: '가지',
+      q: '편지 5통과 각 편지에 맞는 봉투 5개가 있다. 편지를 하나씩 넣었는데 모든 편지가 자기 봉투가 아닌 곳에 들어갔다.\n이렇게 넣는 방법은 몇 가지?',
+      a: ['44'], hint: '교란순열(완전순열). Dₙ = (n−1)(Dₙ₋₁ + Dₙ₋₂), D₁ = 0, D₂ = 1.',
+      why: 'D₃ = 2, D₄ = 9, D₅ = 4 · (9 + 2) = 44.' },
+    { title: '기다림의 주사위', type: 'input', unit: '번',
+      q: '주사위를 6이 처음 나올 때까지 계속 던진다.\n던지는 횟수의 기댓값은?',
+      a: ['6'], hint: '성공 확률이 p인 기하분포의 기댓값은 1/p.',
+      why: 'p = 1/6이므로 기댓값은 6.' },
+    { title: '신장 트리', type: 'input', unit: '개',
+      q: '네 개의 점이 서로 모두 연결된 완전 그래프 K₄가 있다.\n모든 점을 사이클 없이 잇는 신장 트리(spanning tree)는 몇 개일까?',
+      a: ['16'], hint: '케일리의 공식: 완전 그래프 Kₙ의 신장 트리 개수는 n^(n−2).',
+      why: '4² = 16.' },
+    { title: '괄호의 미로', type: 'input', unit: '가지',
+      q: '여는 괄호 5개와 닫는 괄호 5개로 만들 수 있는 올바른 괄호열은 몇 가지?\n(예: <code>(())()</code>는 올바르고 <code>())(()</code>는 올바르지 않다)',
+      a: ['42'], hint: '카탈란 수 Cₙ = (2n)! / ((n+1)! n!).',
+      why: 'C₅ = 10! / (6! · 5!) = 42.' },
+    { title: '무한급수의 계단', type: 'input',
+      q: '<code>Σ(n=1→∞) n / 2ⁿ</code> 의 값은?',
+      a: ['2'], hint: 'Σ xⁿ = x/(1−x)을 미분하고 x를 곱해 보세요.',
+      why: 'Σ n xⁿ = x / (1 − x)². x = 1/2를 넣으면 (1/2) / (1/4) = 2.' },
+    { title: '마지막 생존자', type: 'input', unit: '번',
+      q: '1번부터 41번까지 41명이 원형으로 앉아 있다. 1번부터 세어 2번, 4번, 6번… 처럼 한 명 건너 한 명씩 탈락시키며 원을 계속 돈다.\n마지막까지 남는 사람은 몇 번?',
+      a: ['19'], hint: '요세푸스 문제. n = 2ᵐ + l 이면 생존자는 2l + 1번.',
+      why: '41 = 32 + 9이므로 2 · 9 + 1 = 19.' }
+  ];
+
+  const KILL = [
+    { title: '수학Ⅰ · 지수의 격자', type: 'input', unit: '개',
+      q: '<code>2ᵃ × 3ᵇ ≤ 1000</code>을 만족시키는 음이 아닌 정수 a, b의 순서쌍 (a, b)의 개수를 구하시오.',
+      a: ['40'], hint: 'b를 0부터 6까지 고정하고, 각각 2ᵃ ≤ 1000 / 3ᵇ 를 만족하는 a의 개수를 세세요.',
+      why: 'b = 0, 1, …, 6일 때 a의 개수는 10, 9, 7, 6, 4, 3, 1. 합은 40.' },
+    { title: '수학Ⅰ · 삼각방정식', type: 'input',
+      q: '0 ≤ x < 2π에서 방정식 <code>sin 3x = cos x</code>의 서로 다른 실근의 개수를 m, 모든 실근의 합을 nπ라 할 때, m + n의 값을 구하시오.',
+      a: ['11'], hint: 'cos x = sin(π/2 − x). sin A = sin B 이면 A = B + 2kπ 또는 A = π − B + 2kπ.',
+      why: 'x = π/8 + kπ/2 (4개), x = π/4 + kπ (2개). m = 6, 합은 2π + 3π = 5π. 6 + 5 = 11.' },
+    { title: '수학Ⅰ · 거꾸로 가는 수열', type: 'input',
+      q: '모든 항이 자연수인 수열 {aₙ}이 다음을 만족시킨다.\n· aₙ이 짝수이면 aₙ₊₁ = aₙ / 2\n· aₙ이 홀수이면 aₙ₊₁ = aₙ + 5\n<code>a₇ = 1</code>이 되도록 하는 모든 a₁의 값의 합을 구하시오.',
+      a: ['126'], hint: 'a₇ = 1에서 거꾸로 가세요. aₙ₊₁ = m 이면 aₙ은 2m 이거나, m − 5가 홀수인 자연수일 때 m − 5예요.',
+      why: '역추적하면 a₁ = 1, 12, 22, 27, 64. 합은 126.' },
+    { title: '수학Ⅰ · 가우스의 계단', type: 'input',
+      q: '실수 x보다 크지 않은 최대의 정수를 [x]라 할 때,\n<code>Σ(k=1→50) [√k]</code>의 값을 구하시오.',
+      a: ['217'], hint: '[√k] = m 인 k는 m² ≤ k < (m+1)², 즉 2m + 1개예요. k = 50은 따로 처리하세요.',
+      why: 'm = 1~6: Σ m(2m+1) = 3 + 10 + 21 + 36 + 55 + 78 = 203. k = 49, 50은 7씩 더해 217.' },
+    { title: '수학Ⅱ · 미분불가능한 점', type: 'input',
+      q: '최고차항의 계수가 1인 삼차함수 f(x)가 다음 조건을 만족시킨다.\n· f(0) = 0\n· 함수 |f(x)|가 미분가능하지 않은 점은 x = 3 하나뿐이다.\nf(5)의 값을 구하시오.',
+      a: ['50'], hint: '|f(x)|는 f(x)가 부호를 바꾸는 단순근에서 미분가능하지 않아요. x = 0은 그런 근이면 안 돼요.',
+      why: 'x = 0은 중근이어야 하고 x = 3은 단순근. f(x) = x²(x − 3), f(5) = 25 · 2 = 50.' },
+    { title: '수학Ⅱ · 절댓값 적분', type: 'input',
+      q: '함수 <code>g(x) = ∫₀ˣ |t² − 2t| dt</code>에 대하여 g(4)의 값을 구하시오.',
+      a: ['8'], hint: 't² − 2t는 0 ≤ t ≤ 2에서 음수, t ≥ 2에서 양수예요.',
+      why: '∫₀² (2t − t²) dt = 4/3, ∫₂⁴ (t² − 2t) dt = 20/3. 합은 8.' },
+    { title: '확률과 통계 · 상한 있는 분배', type: 'input', unit: '개',
+      q: '방정식 <code>a + b + c + d = 12</code>를 만족시키는 음이 아닌 정수 a, b, c, d 중 각각이 5 이하인 순서쌍 (a, b, c, d)의 개수를 구하시오.',
+      a: ['125'], hint: '전체 ₄H₁₂에서 6 이상인 변수가 있는 경우를 포함배제로 빼세요.',
+      why: '₄H₁₂ = 455. 한 변수가 6 이상: 4 × ₄H₆ = 4 × 84 = 336. 두 변수가 6 이상: 6 × ₄H₀ = 6. 455 − 336 + 6 = 125.' },
+    { title: '확률과 통계 · 자기 역함수', type: 'input', unit: '개',
+      q: '집합 X = {1, 2, 3, 4, 5}에 대하여 X에서 X로의 함수 f 중 모든 x ∈ X에 대하여 <code>f(f(x)) = x</code>를 만족시키는 함수의 개수를 구하시오.',
+      a: ['26'], hint: 'f는 일대일대응이고, 원소들이 자기 자신으로 가거나 두 개씩 서로 바뀌어야 해요.',
+      why: '바뀌는 쌍이 0개: 1, 1개: ₅C₂ = 10, 2개: ₅C₂·₃C₂/2 = 15. 합은 26.' },
+    { title: '확률과 통계 · 연속 앞면', type: 'input',
+      q: '동전 하나를 6번 던질 때, 앞면이 3번 이상 연속으로 나오는 부분이 있을 확률은 p/q이다. p + q의 값을 구하시오. (p, q는 서로소인 자연수)',
+      a: ['21'], hint: '앞면이 3번 연속으로 나오지 않는 경우의 수 bₙ은 bₙ = bₙ₋₁ + bₙ₋₂ + bₙ₋₃ 을 만족해요.',
+      why: 'b₁ = 2, b₂ = 4, b₃ = 7, b₄ = 13, b₅ = 24, b₆ = 44. 확률은 (64 − 44)/64 = 5/16. 5 + 16 = 21.' },
+    { title: '확률과 통계 · 막힌 교차로', type: 'input', unit: '가지',
+      q: '좌표평면에서 점 (0, 0)부터 점 (5, 5)까지 x축 또는 y축 방향으로 1씩 이동하는 최단 경로 중 점 (2, 2)와 점 (3, 3)을 모두 지나지 않는 경로의 수를 구하시오.',
+      a: ['84'], hint: '전체 252에서 (2,2)를 지나는 경우와 (3,3)을 지나는 경우를 빼고, 둘 다 지나는 경우를 다시 더하세요.',
+      why: '252 − 6·20 − 20·6 + 6·2·6 = 252 − 120 − 120 + 72 = 84.' },
+    { title: '미적분 · 로그의 제곱', type: 'input',
+      q: '<code>∫₁ᵉ (ln x)² dx = ae + b</code> (a, b는 정수)일 때, a² + b²의 값을 구하시오.',
+      a: ['5'], hint: '부분적분을 두 번 하세요. ∫ ln x dx = x ln x − x.',
+      why: '∫ (ln x)² dx = x(ln x)² − 2x ln x + 2x. 1부터 e까지 계산하면 e − 2, a = 1, b = −2.' },
+    { title: '기하 · 타원 위의 내적', type: 'input',
+      q: '두 점 A(−3, 0), B(3, 0)에 대하여 <code>PA + PB = 10</code>을 만족시키는 점 P가 있다. 벡터 PA와 벡터 PB의 내적의 최댓값을 M, 최솟값을 m이라 할 때 M + m의 값을 구하시오.',
+      a: ['23'], hint: '원점 O에 대해 PA · PB = |PO|² − |OA|² 이에요. P는 타원 위의 점이에요.',
+      why: '타원 x²/25 + y²/16 = 1. |PO|²는 16 ~ 25이므로 내적은 7 ~ 16. 합은 23.' }
+  ];
+
+  const LEVELS = { high: { name: '고등학생', rooms: HIGH }, uni: { name: '대학생', rooms: UNI }, kill: { name: '상욱이 등급', rooms: KILL } };
+  let ROOMS = HIGH, LEVEL = 'high';
+
+  const $ = id => document.getElementById(id);
+  let S, tick;
+  function bestOf(lv) {
+    try { return +localStorage.getItem('rooms12-best-' + lv) || (lv === 'high' ? +localStorage.getItem('rooms12-best') || 0 : 0); } catch (e) { return 0; }
+  }
+
+  function fmt(t) { return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0'); }
+
+  function doors() {
+    $('doors').innerHTML = ROOMS.map((_, i) => {
+      const c = S && i < S.i ? 'done' : S && i === S.i && S.playing ? 'now' : '';
+      return `<div class="door ${c}">${i + 1}</div>`;
+    }).join('');
+  }
+  function stats() {
+    $('score').textContent = S ? S.score : 0;
+    $('hints').textContent = S ? S.hints : 3;
+    $('clock').textContent = fmt(S ? S.t : 0);
+  }
+
+  function intro() {
+    S = null; doors(); stats();
+    $('plate').className = 'plate center';
+    $('plate').innerHTML = `
+      <span class="eyebrow">두뇌 방탈출</span>
+      <h2>방 열두 개, 자물쇠 열두 개</h2>
+      <ul class="rules">
+        <li>방마다 수학·논리 문제가 하나. 답을 맞히면 다음 방 문이 열려요.</li>
+        <li><b>고등학생</b>: 수열, 확률, 나머지, 경우의 수, 논리 추리</li>
+        <li><b>대학생</b>: 미적분, 선형대수, 정수론, 조합론, 그래프 이론</li>
+        <li><b>상욱이 등급</b>: 수능 킬러 문항 스타일. 수학Ⅰ·Ⅱ, 확률과 통계, 미적분, 기하 단답형</li>
+        <li>답은 숫자만 입력하면 돼요. 단위나 기호는 무시돼요.</li>
+        <li>방 하나 통과에 100점. 틀리면 10점, 힌트를 쓰면 30점이 깎여요.</li>
+        <li>힌트는 전체 게임에서 3번만 쓸 수 있어요.</li>
+        <li>정 모르겠으면 포기하고 넘어갈 수 있지만, 그 방은 0점이에요.</li>
+      </ul>
+      <p class="feedback">최고 점수 · 고등학생 <b>${bestOf('high')}</b>점 · 대학생 <b>${bestOf('uni')}</b>점 · 상욱이 등급 <b>${bestOf('kill')}</b>점</p>
+      <div class="row-btns"><button class="solid" id="startHigh">고등학생 난이도</button><button class="solid" id="startUni">대학생 난이도</button><button class="solid" id="startKill">상욱이 등급</button></div>`;
+    $('startKill').onclick = () => start('kill');
+    $('startHigh').onclick = () => start('high');
+    $('startUni').onclick = () => start('uni');
+  }
+
+  function start(lv) {
+    LEVEL = lv; ROOMS = LEVELS[lv].rooms;
+    S = { i: 0, score: 0, hints: 3, t: 0, playing: true, wrong: 0, usedHint: false, solved: 0 };
+    clearInterval(tick);
+    tick = setInterval(() => { if (S && S.playing) { S.t++; stats(); } }, 1000);
+    room();
+  }
+
+  function room() {
+    const r = ROOMS[S.i];
+    S.wrong = 0; S.usedHint = false; S.locked = false;
+    doors(); stats();
+    const p = $('plate'); p.className = 'plate';
+    const ans = r.type === 'choice'
+      ? `<div class="choices">${r.choices.map(c => `<button data-c="${c}">${c}</button>`).join('')}</div>`
+      : `<form class="answer" id="form"><input id="ans" inputmode="numeric" autocomplete="off" placeholder="정답" aria-label="정답 입력"><button class="solid" type="submit">열기</button></form>`;
+    p.innerHTML = `
+      <span class="eyebrow">방 ${S.i + 1} / ${ROOMS.length}</span>
+      <h2>${r.title}</h2>
+      <p class="q">${r.q}</p>
+      ${ans}
+      <p class="feedback" id="fb"></p>
+      <div id="hintBox"></div>
+      <div class="tools">
+        <button id="hintBtn" ${S.hints ? '' : 'disabled'}>힌트 보기 (−30)</button>
+        <button id="skip">포기하고 넘어가기</button>
+      </div>`;
+    if (r.type === 'choice') p.querySelectorAll('[data-c]').forEach(b => b.onclick = () => check(b.dataset.c));
+    else {
+      $('form').onsubmit = e => { e.preventDefault(); check($('ans').value); };
+      $('ans').focus({ preventScroll: true });
+    }
+    $('hintBtn').onclick = () => {
+      if (!S.hints || S.usedHint) return;
+      S.hints--; S.usedHint = true; S.score = Math.max(0, S.score - 30); stats();
+      $('hintBox').innerHTML = `<p class="hint">${r.hint}</p>`;
+      $('hintBtn').disabled = true;
+    };
+    $('skip').onclick = () => reveal(false);
+  }
+
+  function check(v) {
+    if (S.locked) return;
+    const r = ROOMS[S.i];
+    if (!String(v).trim()) return;
+    const hit = r.type === 'choice' ? r.a.includes(v) : r.a.some(a => a === String(v).replace(/\D/g, ''));
+    if (hit) return reveal(true);
+    S.wrong++; S.score = Math.max(0, S.score - 10); stats();
+    const p = $('plate'); p.classList.remove('shake'); void p.offsetWidth; p.classList.add('shake');
+    const msgs = ['철컥… 열리지 않는다.', '아니야. 다시 생각해 보자.', '자물쇠가 꿈쩍도 안 한다.'];
+    $('fb').className = 'feedback bad';
+    $('fb').textContent = msgs[S.wrong % msgs.length] + (S.wrong >= 3 && S.hints && !S.usedHint ? ' 힌트를 써 보는 건 어때?' : '');
+    const inp = $('ans'); if (inp) { inp.select(); }
+  }
+
+  function reveal(ok) {
+    S.locked = true;
+    const r = ROOMS[S.i];
+    if (ok) { S.score += 100; S.solved++; }
+    stats();
+    const p = $('plate'); if (ok) p.classList.add('pass');
+    $('fb').className = 'feedback ' + (ok ? 'ok' : 'bad');
+    $('fb').innerHTML = (ok ? '<b>딸깍! 문이 열렸다.</b> ' : `<b>정답은 ${r.show || r.a[0] + (r.unit || '')}.</b> `) + r.why;
+    p.querySelectorAll('.answer button, .answer input, .choices button, #hintBtn').forEach(el => el.disabled = true);
+    const last = S.i === ROOMS.length - 1;
+    $('skip').textContent = last ? '탈출 결과 보기' : '다음 방으로';
+    $('skip').className = 'solid';
+    $('skip').onclick = () => { if (last) finish(); else { S.i++; room(); } };
+    $('skip').focus({ preventScroll: true });
+  }
+
+  function finish() {
+    S.playing = false; S.i = ROOMS.length; doors(); stats();
+    const prev = bestOf(LEVEL);
+    try { if (S.score > prev) localStorage.setItem('rooms12-best-' + LEVEL, S.score); } catch (e) {}
+    const title = S.solved === 12 && S.score >= 1100 ? '방탈출 마스터' : S.solved >= 10 ? '날카로운 탐정' : S.solved >= 6 ? '견습 탐정' : '길 잃은 손님';
+    $('plate').className = 'plate center';
+    $('plate').innerHTML = `
+      <span class="eyebrow">${LEVELS[LEVEL].name} 난이도 · 탈출 완료</span>
+      <h2>${title}</h2>
+      <p class="big">${S.score}점</p>
+      <p class="feedback">맞힌 방 ${S.solved} / 12 · 걸린 시간 ${fmt(S.t)} · 남은 힌트 ${S.hints}개</p>
+      <p class="feedback">최고 점수 ${Math.max(prev, S.score)}점</p>
+      <div class="row-btns"><button class="solid" id="again">같은 난이도로 다시</button><button id="menu">난이도 고르기</button></div>`;
+    $('again').onclick = () => start(LEVEL);
+    $('menu').onclick = intro;
+  }
+
+  intro();
+})();
+</script>

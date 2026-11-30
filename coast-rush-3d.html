@@ -979,7 +979,7 @@ setQuality(quality);
 
 let last = performance.now(), slowT = 0, avg = 1 / 60;
 function frame(now) {
-  const raw = (now - last) / 1000, dt = Math.min(0.033, raw); last = now;
+  const raw = Math.max(0, (now - last) / 1000), dt = Math.min(0.033, raw); last = now;
   avg += (Math.min(raw, 0.1) - avg) * 0.05;
   if (state === 'play' && quality === 'high') {
     slowT = avg > 0.03 ? slowT + dt : Math.max(0, slowT - dt);
