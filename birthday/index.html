@@ -114,12 +114,18 @@ p.sub { font-size: 16px; opacity: .85; line-height: 1.6; margin-bottom: 24px; wh
   box-shadow: 0 10px 40px rgba(0,0,0,.6); background: #000;
 }
 #finalMsg { font-size: 17px; line-height: 1.7; margin-top: 16px; white-space: pre-line; }
+#muteBtn {
+  position: fixed; top: 12px; right: 12px; z-index: 40; display: none;
+  width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+  background: rgba(255,255,255,.15); color: #fff; font-size: 20px; backdrop-filter: blur(4px);
+}
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 </style>
 </head>
 <body>
 <canvas id="snow"></canvas>
 <canvas id="confetti"></canvas>
+<button id="muteBtn" aria-label="음악 끄기/켜기">🔊</button>
 
 <!-- 시작 -->
 <section id="s-intro" class="screen active">
@@ -205,6 +211,11 @@ const CONFIG = {
   finalVideo: "photos/final.mp4",
   finalPhoto: "photos/final.jpg",
   finalMsg: "생일 축하해, 사랑해 ❤️\n올해도, 내년에도, 앞으로도 쭉 함께하자.",
+
+  // 배경음악: 이 파일이 있으면 그 곡을 반복 재생,
+  // 없으면 징글벨 · We Wish You a Merry Christmas · 생일 축하합니다를 직접 연주해요.
+  bgmFile: "photos/bgm.mp3",
+  bgmVolume: 0.5,                     // 0 ~ 1
 };
 /* ========================================================= */
 
@@ -289,10 +300,141 @@ function confetti(duration = 3500) {
   })(performance.now());
 }
 
+/* ---------- 배경음악 ---------- */
+// 저작권이 끝난 곡들을 Web Audio로 직접 연주 (오르골/종소리 느낌)
+const SONGS = {
+  jingle: { bpm: 150, bells: true,
+    mel: 'E5 1 E5 1 E5 2 | E5 1 E5 1 E5 2 | E5 1 G5 1 C5 1.5 D5 .5 | E5 4 | F5 1 F5 1 F5 1.5 F5 .5 | F5 1 E5 1 E5 1 E5 .5 E5 .5 | E5 1 D5 1 D5 1 E5 1 | D5 2 G5 2 | E5 1 E5 1 E5 2 | E5 1 E5 1 E5 2 | E5 1 G5 1 C5 1.5 D5 .5 | E5 4 | F5 1 F5 1 F5 1 F5 1 | F5 1 E5 1 E5 1 E5 .5 E5 .5 | G5 1 G5 1 F5 1 D5 1 | C5 4',
+    bass: 'C3 2 G2 2 | C3 2 G2 2 | C3 2 G2 2 | C3 2 E3 2 | F2 2 C3 2 | C3 2 G2 2 | D3 2 A2 2 | G2 2 B2 2 | C3 2 G2 2 | C3 2 G2 2 | C3 2 G2 2 | C3 2 E3 2 | F2 2 C3 2 | C3 2 G2 2 | G2 2 G2 2 | C3 2 C3 2' },
+  wish: { bpm: 160,
+    mel: 'G4 1 | C5 1 C5 .5 D5 .5 C5 .5 B4 .5 | A4 1 A4 1 A4 1 | D5 1 D5 .5 E5 .5 D5 .5 C5 .5 | B4 1 G4 1 G4 1 | E5 1 E5 .5 F5 .5 E5 .5 D5 .5 | C5 1 A4 1 G4 .5 G4 .5 | A4 1 D5 1 B4 1 | C5 3',
+    bass: 'R 1 | C3 3 | F2 3 | D3 3 | G2 3 | E3 3 | A2 3 | F2 1.5 G2 1.5 | C3 3' },
+  birthday: { bpm: 100,
+    mel: 'G4 .75 G4 .25 | A4 1 G4 1 C5 1 | B4 2 G4 .75 G4 .25 | A4 1 G4 1 D5 1 | C5 2 G4 .75 G4 .25 | G5 1 E5 1 C5 1 | B4 1 A4 1 F5 .75 F5 .25 | E5 1 C5 1 D5 1 | C5 3 | R 1',
+    bass: 'R 1 | C3 3 | G2 3 | G2 3 | C3 3 | C3 3 | F2 3 | C3 2 G2 1 | C3 3 | R 1' },
+};
+const NOTE_IDX = { C: -9, D: -7, E: -5, F: -4, G: -2, A: 0, B: 2 };
+function freq(n) {
+  const m = n.match(/^([A-G])(#|b)?(\d)$/);
+  const semi = NOTE_IDX[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + (m[3] - 4) * 12;
+  return 440 * Math.pow(2, semi / 12);
+}
+function parse(str) {
+  const t = str.replace(/\|/g, ' ').trim().split(/\s+/), out = [];
+  for (let i = 0; i < t.length; i += 2) out.push([t[i], parseFloat(t[i + 1])]);
+  return out;
+}
+for (const k in SONGS) { SONGS[k].mel = parse(SONGS[k].mel); SONGS[k].bass = parse(SONGS[k].bass); }
+
+const Music = {
+  ctx: null, master: null, muted: false, audioEl: null, useFile: false,
+  playlist: [], songIdx: 0, timer: null, nextStart: 0, noise: null,
+  async init() {
+    if (this.ctx || this.audioEl) return;
+    // 직접 넣은 mp3가 있으면 그걸 사용
+    if (CONFIG.bgmFile) {
+      this.useFile = await fetch(CONFIG.bgmFile, { method: 'HEAD' }).then(r => r.ok).catch(() => false);
+    }
+    if (this.useFile) {
+      this.audioEl = new Audio(CONFIG.bgmFile);
+      this.audioEl.loop = true; this.audioEl.volume = CONFIG.bgmVolume;
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = CONFIG.bgmVolume * 1.2;
+    const comp = this.ctx.createDynamicsCompressor();
+    this.out = comp; this.master.connect(comp); comp.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 0.2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+  },
+  bell(f, t, dur, vol) {
+    const c = this.ctx, g = c.createGain();
+    const tail = Math.max(0.7, dur * 1.6);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + tail);
+    g.connect(this.master);
+    [[1, 1], [2, 0.35], [3, 0.12], [4.2, 0.06]].forEach(([h, a]) => {
+      const o = c.createOscillator(), og = c.createGain();
+      o.type = 'sine'; o.frequency.value = f * h; og.gain.value = a;
+      o.connect(og); og.connect(g); o.start(t); o.stop(t + tail + 0.05);
+    });
+  },
+  bass(f, t, dur) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = 'triangle'; o.frequency.value = f;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur * 0.95);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur);
+  },
+  jingle(t) { // 썰매 방울 소리
+    const c = this.ctx, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; f.type = 'highpass'; f.frequency.value = 7000;
+    g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t); s.stop(t + 0.15);
+  },
+  scheduleSong(song, start) {
+    const beat = 60 / song.bpm;
+    let t = start;
+    for (const [n, b] of song.mel) { if (n !== 'R') this.bell(freq(n), t, b * beat, 0.32); t += b * beat; }
+    const end = t; t = start;
+    for (const [n, b] of song.bass) { if (n !== 'R') this.bass(freq(n), t, b * beat); t += b * beat; }
+    if (song.bells) for (let x = start; x < end - 0.01; x += beat) this.jingle(x);
+    return end;
+  },
+  play(list) { // list: 곡 이름 배열, 순서대로 반복
+    if (this.useFile) { if (!this.muted) this.audioEl.play().catch(() => {}); return; }
+    if (!this.ctx) return;
+    this.ctx.resume();
+    clearInterval(this.timer);
+    this.playlist = list; this.songIdx = 0;
+    // 이미 예약된 음이 겹치지 않도록 새 출력으로 교체
+    const old = this.master;
+    old.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.15);
+    setTimeout(() => old.disconnect(), 1500);
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.muted ? 0 : CONFIG.bgmVolume * 1.2;
+    this.master.connect(this.out);
+    this.nextStart = this.ctx.currentTime + 0.3;
+    const tick = () => {
+      if (this.ctx.currentTime > this.nextStart - 1.5) {
+        const song = SONGS[this.playlist[this.songIdx % this.playlist.length]];
+        this.nextStart = this.scheduleSong(song, this.nextStart) + 0.6;
+        this.songIdx++;
+      }
+    };
+    tick(); this.timer = setInterval(tick, 250);
+  },
+  duck(on) { // 영상이 나올 때 음악 줄이기
+    const v = (on || this.muted) ? 0 : CONFIG.bgmVolume;
+    if (this.useFile) { if (on || this.muted) this.audioEl.pause(); else this.audioEl.play().catch(() => {}); return; }
+    if (this.ctx) this.master.gain.setTargetAtTime(v * 1.2, this.ctx.currentTime, 0.3);
+  },
+  toggle() {
+    this.muted = !this.muted;
+    $('muteBtn').textContent = this.muted ? '🔇' : '🔊';
+    this.duck(false);
+  },
+};
+$('muteBtn').onclick = () => Music.toggle();
+document.addEventListener('visibilitychange', () => {
+  if (!Music.ctx) return;
+  if (document.hidden) Music.ctx.suspend(); else Music.ctx.resume();
+});
+
 /* ---------- 시작 화면 ---------- */
 $('introTitle').textContent = `${CONFIG.name}, 생일 축하해!`;
 $('introSub').textContent = `크리스마스이브에 태어난 당신에게\n작은 게임 선물을 준비했어.\n두 판만 깨면 진짜 선물이 나와요 🎅`;
-$('startBtn').onclick = startMatch;
+$('startBtn').onclick = async () => {
+  await Music.init();
+  Music.play(['jingle', 'wish']);
+  $('muteBtn').style.display = 'block';
+  startMatch();
+};
 
 /* ---------- 1단계: 카드 짝맞추기 ---------- */
 let first = null, lock = false, matched = 0, tries = 0;
@@ -412,7 +554,11 @@ $('gift').onclick = async () => {
     media = document.createElement('video');
     media.src = CONFIG.finalVideo; media.controls = true; media.playsInline = true;
     media.setAttribute('playsinline', '');
+    media.addEventListener('play', () => Music.duck(true));
+    media.addEventListener('pause', () => Music.duck(false));
+    media.addEventListener('ended', () => Music.duck(false));
   } else {
+    if (!Music.useFile) Music.play(['birthday', 'birthday', 'jingle']);
     media = document.createElement('img');
     media.src = await resolveImage(CONFIG.finalPhoto, 0, '최종 영상/사진 자리');
   }
@@ -428,6 +574,7 @@ $('gift').onclick = async () => {
 };
 $('replayBtn').onclick = () => {
   const v = document.querySelector('#finalMedia'); if (v && v.pause) v.pause();
+  Music.duck(false); if (!Music.useFile) Music.play(['jingle', 'wish']);
   show('s-intro');
 };
 </script>

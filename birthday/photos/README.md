@@ -9,5 +9,6 @@
 | puzzle.jpg | 2단계 퍼즐 사진 (정사각형 추천) |
 | final.mp4 | 마지막 선물 영상 (50MB 이하 추천) |
 | final.jpg | 영상이 없을 때 대신 나올 사진 |
+| bgm.mp3 | (선택) 원하는 배경음악. 없으면 징글벨 · We Wish You a Merry Christmas · 생일 축하합니다가 자동 연주돼요 |
 
 파일명을 바꾸고 싶으면 `../index.html` 맨 아래 CONFIG에서 고치면 돼요.
