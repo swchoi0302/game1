@@ -141,6 +141,11 @@ body.has-yt #ytBar { transform: none; }
 #ytPlayer { width: 200px; height: 112px; border-radius: 8px; overflow: hidden; flex: none; background: #000; }
 .ytInfo { font-size: 14px; line-height: 1.5; opacity: .9; text-align: left; }
 .ytInfo b { color: #ffd27a; }
+#ytBtn {
+  margin-top: 6px; border: 0; border-radius: 999px; padding: 7px 14px; cursor: pointer;
+  background: #e8504f; color: #fff; font-size: 14px; font-weight: 700;
+}
+#ytMsg { font-size: 12px; color: #ffb4b4; }
 #confetti { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
 </style>
 </head>
@@ -148,7 +153,7 @@ body.has-yt #ytBar { transform: none; }
 <canvas id="snow"></canvas>
 <canvas id="confetti"></canvas>
 <button id="muteBtn" aria-label="음악 끄기/켜기">🔊</button>
-<div id="ytBar"><div id="ytPlayer"></div><div class="ytInfo"><b>🎵 오늘의 노래</b><br>당신을 위한<br>크리스마스 캐롤</div></div>
+<div id="ytBar"><div id="ytPlayer"></div><div class="ytInfo"><b>🎵 오늘의 노래</b><br>당신을 위한 크리스마스 캐롤<br><button id="ytBtn">▶ 노래 틀기</button><div id="ytMsg"></div></div></div>
 
 <!-- 시작 -->
 <section id="s-intro" class="screen active">
@@ -382,19 +387,43 @@ const Music = {
   },
   startYouTube() { // 준비된 유튜브 플레이어를 바로 재생. 성공하면 true
     if (!this.ytReady || this.ytFailed) return false;
+    this.stopSynth();
     this.mode = 'yt';
-    document.body.classList.add('has-yt');
-    try { this.yt.unMute(); this.yt.setVolume(Math.round(CONFIG.bgmVolume * 160)); this.yt.playVideo(); } catch (e) { this.ytFail(); return false; }
-    setTimeout(() => { if (!this.ytPlaying && !this.muted) this.ytFail(); }, 6000);
+    try { this.yt.unMute(); this.yt.setVolume(Math.round(CONFIG.bgmVolume * 160)); this.yt.playVideo(); } catch (e) { this.ytFail('play'); return false; }
+    clearTimeout(this.ytTimer);
+    this.ytTimer = setTimeout(() => {   // 오래 안 나오면 캐롤로 바꾸고, 버튼으로 다시 시도 가능
+      if (!this.ytPlaying && !this.muted && this.mode === 'yt') {
+        $('ytMsg').textContent = '노래가 안 나오면 다시 눌러보세요';
+        this.backToSynth();
+      }
+    }, 10000);
     return true;
   },
-  ytFail() { // 유튜브가 안 되면 캐롤 연주로 전환
-    this.ytFailed = true;
-    if (this.mode !== 'yt') return;
-    try { this.yt.stopVideo(); } catch (e) {}
-    document.body.classList.remove('has-yt');
+  stopSynth() {
+    clearInterval(this.timer);
+    if (this.ctx && this.master) this.master.gain.setTargetAtTime(0.0001, this.ctx.currentTime, 0.2);
+    if (this.audioEl) this.audioEl.pause();
+  },
+  backToSynth() { // 유튜브 대신 캐롤 연주
     this.mode = this.useFile ? 'file' : 'synth';
-    this.play(this.lastList);
+    if (this.inited && !this.muted) this.play(this.lastList);
+  },
+  ytFail(code) { // 재생이 막힌 영상 등: 안내를 띄우고 캐롤로
+    this.ytFailed = true;
+    try { this.yt.stopVideo(); } catch (e) {}
+    $('ytBtn').style.display = 'none';
+    const why = (code === 101 || code === 150) ? '이 영상은 다른 곳에서 재생이 막혀 있어요'
+              : code === 100 ? '영상을 찾을 수 없어요' : '노래를 불러오지 못했어요';
+    $('ytMsg').textContent = `😢 ${why} (코드 ${code})`;
+    if (this.mode === 'yt') this.backToSynth();
+    setTimeout(() => document.body.classList.remove('has-yt'), 8000);
+  },
+  ytState(st) { // 1=재생 2=멈춤 0=끝
+    if (st === 1) {
+      this.ytPlaying = true; $('ytMsg').textContent = '';
+      if (this.mode !== 'yt') { this.stopSynth(); this.mode = 'yt'; } // 플레이어를 직접 눌러 틀어도 전환
+    }
+    $('ytBtn').textContent = st === 1 ? '⏸ 노래 멈추기' : '▶ 노래 틀기';
   },
   async init() {
     if (this.inited) return;
@@ -507,9 +536,9 @@ if (CONFIG.youtubeId) {
       width: 200, height: 112, videoId: CONFIG.youtubeId,
       playerVars: { playsinline: 1, rel: 0, loop: 1, playlist: CONFIG.youtubeId },
       events: {
-        onReady: () => { Music.ytReady = true; },
-        onError: () => Music.ytFail(),
-        onStateChange: e => { if (e.data === 1) Music.ytPlaying = true; },
+        onReady: () => { Music.ytReady = true; document.body.classList.add('has-yt'); },
+        onError: e => Music.ytFail(e.data),
+        onStateChange: e => Music.ytState(e.data),
       },
     });
   };
@@ -517,6 +546,15 @@ if (CONFIG.youtubeId) {
   tag.src = 'https://www.youtube.com/iframe_api';
   tag.onerror = () => { Music.ytFailed = true; };
   document.head.appendChild(tag);
+  $('ytBtn').onclick = () => {
+    Music.unlock();
+    if (Music.mode === 'yt' && Music.yt.getPlayerState && Music.yt.getPlayerState() === 1) {
+      Music.yt.pauseVideo();
+    } else {
+      Music.muted = false; $('muteBtn').textContent = '🔊';
+      Music.startYouTube();
+    }
+  };
 }
 
 $('startBtn').onclick = async () => {
