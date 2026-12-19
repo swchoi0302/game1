@@ -110,8 +110,9 @@ p.sub { font-size: 16px; opacity: .85; line-height: 1.6; margin-bottom: 24px; wh
 #gift.open { animation: pop .6s forwards; }
 @keyframes pop { to { transform: scale(2.2); opacity: 0; } }
 #finalMedia {
-  width: min(94vw, 520px); max-height: 62vh; border-radius: 14px;
-  box-shadow: 0 10px 40px rgba(0,0,0,.6); background: #000;
+  display: block; margin: 0 auto; width: auto; height: auto;
+  max-width: min(94vw, 520px); max-height: 62vh; border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.6);
 }
 #finalMsg { font-size: 17px; line-height: 1.7; margin-top: 16px; white-space: pre-line; }
 #muteBtn {
@@ -209,6 +210,8 @@ const CONFIG = {
 
   // 최종 영상 (mp4 추천). 영상이 없으면 finalPhoto가 대신 나옵니다.
   finalVideo: "photos/final.mp4",
+  finalVideoSound: false,             // 영상에 소리가 있으면 true (배경음악이 꺼지고 영상 소리가 나요)
+                                      // false면 영상은 소리 없이 반복되고 생일 축하 노래가 흘러요
   finalPhoto: "photos/final.jpg",
   finalMsg: "생일 축하해, 사랑해 ❤️\n올해도, 내년에도, 앞으로도 쭉 함께하자.",
 
@@ -552,11 +555,19 @@ $('gift').onclick = async () => {
   let media;
   if (hasVideo) {
     media = document.createElement('video');
-    media.src = CONFIG.finalVideo; media.controls = true; media.playsInline = true;
+    media.src = CONFIG.finalVideo; media.playsInline = true;
     media.setAttribute('playsinline', '');
-    media.addEventListener('play', () => Music.duck(true));
-    media.addEventListener('pause', () => Music.duck(false));
-    media.addEventListener('ended', () => Music.duck(false));
+    if (CONFIG.finalVideoSound) {
+      media.controls = true;
+      media.addEventListener('play', () => Music.duck(true));
+      media.addEventListener('pause', () => Music.duck(false));
+      media.addEventListener('ended', () => Music.duck(false));
+    } else {
+      // 소리 없는 짧은 영상: 반복 재생 + 생일 축하 노래
+      media.muted = true; media.loop = true; media.autoplay = true;
+      media.setAttribute('muted', '');
+      if (!Music.useFile) Music.play(['birthday', 'birthday', 'jingle']);
+    }
   } else {
     if (!Music.useFile) Music.play(['birthday', 'birthday', 'jingle']);
     media = document.createElement('img');
