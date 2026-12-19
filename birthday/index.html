@@ -130,6 +130,27 @@ p.sub { font-size: 16px; opacity: .85; line-height: 1.6; margin-bottom: 24px; wh
   box-shadow: inset 0 0 0 2px rgba(255,255,255,.15);
 }
 .big-emoji { font-size: 96px; margin: 10px 0 14px; animation: bob 2s ease-in-out infinite; }
+/* ---------- 케이크 촛불 끄기 ---------- */
+#cakeSvg { width: min(92vw, 420px); max-height: calc(100dvh - 300px - var(--barH)); overflow: visible; }
+.flame { transform-box: fill-box; transform-origin: 50% 100%; animation: flicker .12s ease-in-out infinite alternate; }
+.flame-glow { animation: glow 1.2s ease-in-out infinite alternate; }
+@keyframes flicker { from { transform: scale(1, 1) rotate(-2deg); } to { transform: scale(.94, 1.06) rotate(2deg); } }
+@keyframes glow { from { opacity: .55; } to { opacity: .85; } }
+.candle { cursor: pointer; }
+.candle.out .flame, .candle.out .flame-glow { opacity: 0; transition: opacity .25s; animation: none; }
+.candle.blowing .flame { animation: blowflick .08s linear infinite alternate; }
+@keyframes blowflick { from { transform: scale(.7, .8) skewX(-18deg); } to { transform: scale(.85, .7) skewX(12deg); } }
+.smoke { opacity: 0; }
+.candle.out .smoke { animation: smoke 2.2s ease-out forwards; }
+@keyframes smoke { 0% { opacity: .85; transform: translate(0, 0) scale(.6); } 50% { transform: translate(6px, -40px) scale(1.4); } 100% { opacity: 0; transform: translate(-6px, -85px) scale(2.2); } }
+.candle.out .smoke.s2 { animation-delay: .25s; }
+.candle.out .smoke.s3 { animation-delay: .5s; }
+.smoke { transform-box: fill-box; transform-origin: 50% 100%; }
+#blowMeter { width: min(70vw, 260px); height: 10px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; margin: 8px auto 0; display: none; }
+#blowMeter div { height: 100%; width: 0; background: linear-gradient(90deg, #7ab8ff, #ffd27a, #e8504f); transition: width .08s; }
+#cakeHint { font-size: 14px; opacity: .8; margin-top: 8px; min-height: 20px; }
+.room-dark { background: radial-gradient(ellipse at 50% 55%, rgba(255,190,90,.18), transparent 60%); }
+
 /* ---------- 유튜브 음악 막대 ---------- */
 #ytBar {
   position: fixed; left: 0; right: 0; bottom: 0; height: 128px; z-index: 35;
@@ -201,6 +222,16 @@ body.has-yt #ytBar { transform: none; }
   </div>
 </section>
 <div id="peek"><img id="peekImg" alt=""></div>
+
+<!-- 케이크 촛불 끄기 -->
+<section id="s-cake" class="screen room-dark">
+  <h2 id="cakeTitle">🎂 소원을 빌고 촛불을 꺼주세요</h2>
+  <p class="status" id="cakeSub">마이크에 대고 "후~" 하고 불어보세요</p>
+  <svg id="cakeSvg" viewBox="0 0 400 430" aria-label="생크림 딸기 케이크"></svg>
+  <div id="blowMeter"><div></div></div>
+  <div class="row"><button class="btn" id="micBtn">🎤 마이크로 촛불 끄기</button></div>
+  <p id="cakeHint">촛불을 손가락으로 톡 눌러도 꺼져요</p>
+</section>
 
 <!-- 최종 -->
 <section id="s-final" class="screen">
@@ -763,16 +794,171 @@ $('hintBtn').onclick = () => {
 $('peekBtn').onclick = () => $('peek').style.display = 'flex';
 $('peek').onclick = () => $('peek').style.display = 'none';
 
-function stage2Clear() {
+function stage2Clear() { // 퍼즐을 다 풀면 케이크 등장
   confetti(2500);
-  show('s-final');
-  $('giftWrap').style.display = '';
-  $('finalWrap').style.display = 'none';
-  $('gift').classList.remove('open');
+  startCake();
 }
 
+/* ---------- 케이크 촛불 끄기 ---------- */
+function buildCake() {
+  const NS = 'http://www.w3.org/2000/svg';
+  // 딸기 하나 (가운데 0,0 기준)
+  const berry = (x, y, k = 1) => `
+    <g transform="translate(${x} ${y}) scale(${k})">
+      <ellipse cx="0" cy="10" rx="15" ry="6" fill="#fff" />
+      <path d="M0,-12 C11,-13 16,-4 13,5 C10,13 4,19 0,21 C-4,19 -10,13 -13,5 C-16,-4 -11,-13 0,-12Z" fill="url(#berryG)" />
+      <g fill="#ffe7a3">${[[-5,-2],[4,-4],[-2,6],[6,5],[0,13],[-7,7],[8,-1]].map(([a,b]) => `<ellipse cx="${a}" cy="${b}" rx="1.1" ry="1.7"/>`).join('')}</g>
+      <path d="M0,-12 L-9,-17 L-3,-12 L-5,-20 L0,-13 L5,-20 L3,-12 L9,-17Z" fill="#3a9d4a" />
+    </g>`;
+  // 위쪽 테두리 딸기: 뒤쪽 줄(초 뒤) / 앞쪽 줄(초 앞)
+  const ring = [];
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 + Math.PI / 10;
+    ring.push({ x: 200 + Math.cos(a) * 132, y: 208 + Math.sin(a) * 24, front: Math.sin(a) > 0 });
+  }
+  const back = ring.filter(r => !r.front).map(r => berry(r.x, r.y, 0.85)).join('');
+  const front = ring.filter(r => r.front).map(r => berry(r.x, r.y, 1)).join('');
+  // 아래쪽 생크림 장식 방울
+  let piping = '';
+  for (let i = 0; i <= 16; i++) {
+    const a = Math.PI * (i / 16);
+    piping += `<circle cx="${200 + Math.cos(a) * 158}" cy="${358 + Math.sin(a) * 23}" r="10" fill="#fffdf8" stroke="#efe3d3" stroke-width="1.5"/>`;
+  }
+  // 윗면 테두리 크림 물결
+  let drips = 'M40,212 ';
+  for (let i = 0; i < 16; i++) {
+    const x = 40 + i * 20, d = (i % 3 === 0) ? 26 : (i % 2 ? 14 : 20);
+    drips += `Q${x + 5},${212 + d} ${x + 10},${212 + d - 4} Q${x + 15},${212 + d - 8} ${x + 20},212 `;
+  }
+  // 초 4개 (앞뒤 원근감)
+  const candles = [[132, 206], [178, 216], [222, 216], [268, 206]].map(([x, y], i) => `
+    <g class="candle" data-i="${i}">
+      <rect x="${x - 11}" y="${y - 108}" width="22" height="112" rx="4" fill="url(#stripe)" stroke="#e8a9b8" stroke-width="1"/>
+      <ellipse cx="${x}" cy="${y - 108}" rx="11" ry="3.5" fill="#ffd0dc"/>
+      <path d="M${x},${y - 110} q2,-6 0,-11" stroke="#333" stroke-width="2" fill="none"/>
+      <circle class="flame-glow" cx="${x}" cy="${y - 136}" r="30" fill="url(#glowG)"/>
+      <path class="flame" d="M${x},${y - 158} C${x + 11},${y - 142} ${x + 10},${y - 124} ${x},${y - 120} C${x - 10},${y - 124} ${x - 11},${y - 142} ${x},${y - 158}Z" fill="url(#flameG)"/>
+      <g filter="url(#smokeBlur)" fill="#d7dde4">
+        <circle class="smoke" cx="${x}" cy="${y - 122}" r="5"/>
+        <circle class="smoke s2" cx="${x + 3}" cy="${y - 126}" r="6"/>
+        <circle class="smoke s3" cx="${x - 3}" cy="${y - 130}" r="7"/>
+      </g>
+      <rect x="${x - 26}" y="${y - 175}" width="52" height="185" fill="transparent"/>
+    </g>`).join('');
+
+  $('cakeSvg').innerHTML = `
+    <defs>
+      <linearGradient id="bodyG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#fffdf8"/><stop offset="1" stop-color="#f4e8da"/></linearGradient>
+      <linearGradient id="berryG" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#ff4d5e"/><stop offset="1" stop-color="#c81d35"/></linearGradient>
+      <radialGradient id="flameG" cx=".5" cy=".7" r=".6"><stop offset="0" stop-color="#fff7c2"/><stop offset=".45" stop-color="#ffc93c"/><stop offset="1" stop-color="#ff7b1c"/></radialGradient>
+      <filter id="smokeBlur" x="-200%" y="-200%" width="500%" height="500%"><feGaussianBlur stdDeviation="3.5"/></filter>
+      <radialGradient id="glowG"><stop offset="0" stop-color="rgba(255,210,120,.75)"/><stop offset="1" stop-color="rgba(255,210,120,0)"/></radialGradient>
+      <pattern id="stripe" width="22" height="22" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+        <rect width="22" height="22" fill="#fff4f7"/><rect width="22" height="8" fill="#ff8fab"/>
+      </pattern>
+    </defs>
+    <ellipse cx="200" cy="384" rx="190" ry="34" fill="rgba(0,0,0,.35)"/>
+    <ellipse cx="200" cy="376" rx="186" ry="32" fill="#eef3f7" stroke="#cfd9e2" stroke-width="2"/>
+    <path d="M40,212 L40,358 A160,24 0 0 0 360,358 L360,212 Z" fill="url(#bodyG)"/>
+    <path d="M40,282 A160,24 0 0 0 360,282 L360,294 A160,24 0 0 1 40,294 Z" fill="#f7a8b8"/>
+    <g fill="#e2344a">${[60,105,150,200,250,295,340].map((x, i) => `<ellipse cx="${x}" cy="${292 + Math.sin(Math.PI * (x - 40) / 320) * 20}" rx="9" ry="5"/>`).join('')}</g>
+    ${piping}
+    <ellipse cx="200" cy="212" rx="160" ry="34" fill="#fffef9"/>
+    <path d="${drips}" fill="#fffef9"/>
+    ${back}
+    ${candles}
+    ${front}
+    <text x="200" y="335" text-anchor="middle" font-family="'Brush Script MT', 'Segoe Script', cursive" font-size="34" fill="#e4577a">Happy Birthday</text>
+  `;
+  $('cakeSvg').querySelectorAll('.candle').forEach(c => c.onclick = () => blowOut(c));
+}
+
+const cake = { left: 4, stream: null, raf: 0, done: false };
+function startCake() {
+  buildCake();
+  Object.assign(cake, { left: 4, done: false });
+  $('cakeTitle').textContent = '🎂 소원을 빌고 촛불을 꺼주세요';
+  $('cakeSub').textContent = '마이크에 대고 "후~" 하고 불어보세요';
+  $('cakeHint').textContent = '촛불을 손가락으로 톡 눌러도 꺼져요';
+  $('micBtn').style.display = ''; $('blowMeter').style.display = 'none';
+  Music.duck(true);                  // 조용히 소원 비는 시간 (스피커 소리가 바람으로 오해받지 않게)
+  show('s-cake');
+}
+function blowOut(c) {
+  if (cake.done || c.classList.contains('out')) return;
+  c.classList.remove('blowing'); c.classList.add('out');
+  cake.left--;
+  if (cake.left === 0) cakeDone();
+}
+function cakeDone() {
+  cake.done = true;
+  stopMic();
+  $('micBtn').style.display = 'none'; $('blowMeter').style.display = 'none';
+  $('cakeTitle').textContent = '🎉 소원이 꼭 이루어질 거야!';
+  $('cakeSub').textContent = '';
+  $('cakeHint').textContent = '';
+  confetti(4000);
+  setTimeout(() => {                 // 최종 장면으로
+    show('s-final');
+    $('giftWrap').style.display = 'none';
+    $('finalWrap').style.display = 'none';
+    openFinal();
+  }, 2600);
+}
+function stopMic() {
+  cancelAnimationFrame(cake.raf);
+  if (cake.stream) { cake.stream.getTracks().forEach(t => t.stop()); cake.stream = null; }
+}
+$('micBtn').onclick = async () => {
+  try {
+    Music.unlock();
+    cake.stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
+    });
+  } catch (e) {
+    $('cakeHint').textContent = '마이크를 쓸 수 없어요 😢 촛불을 손가락으로 눌러서 꺼주세요';
+    $('micBtn').style.display = 'none';
+    return;
+  }
+  $('micBtn').style.display = 'none'; $('blowMeter').style.display = 'block';
+  $('cakeSub').textContent = '지금! 마이크에 "후~~" 🌬️';
+  const ac = Music.ctx || new (window.AudioContext || window.webkitAudioContext)();
+  ac.resume();
+  const src = ac.createMediaStreamSource(cake.stream);
+  const an = ac.createAnalyser(); an.fftSize = 1024;
+  src.connect(an);
+  const buf = new Float32Array(an.fftSize);
+  let frames = 0, ambient = 0, power = 0;
+  const loop = () => {
+    if (cake.done) return;
+    an.getFloatTimeDomainData(buf);
+    let sum = 0; for (const v of buf) sum += v * v;
+    const rms = Math.sqrt(sum / buf.length);
+    frames++;
+    if (frames <= 20) { ambient += rms / 20; cake.raf = requestAnimationFrame(loop); return; } // 주변 소음 측정
+    const thr = Math.max(0.06, ambient * 3);
+    $('blowMeter').firstChild.style.width = Math.min(100, rms / thr * 60) + '%';
+    const lit = [...document.querySelectorAll('.candle:not(.out)')];
+    if (rms > thr) {
+      power += rms / thr;                // 세게 불수록 빨리 꺼짐
+      lit.forEach(c => c.classList.add('blowing'));
+      if (power > 24 && lit.length) {
+        blowOut(lit[Math.floor(Math.random() * lit.length)]);
+        power = 0;
+      }
+    } else {
+      power = Math.max(0, power - 0.5);
+      lit.forEach(c => c.classList.remove('blowing'));
+    }
+    cake.raf = requestAnimationFrame(loop);
+  };
+  loop();
+};
+
 /* ---------- 최종 선물 ---------- */
-$('gift').onclick = async () => {
+$('gift').onclick = () => openFinal();
+async function openFinal() {
+  Music.duck(false);
   $('gift').classList.add('open');
   confetti(5000);
   const box = $('finalMediaBox'); box.innerHTML = '';
@@ -807,8 +993,9 @@ $('gift').onclick = async () => {
     $('finalMsg').textContent = `${CONFIG.finalMsg}\n\n— ${CONFIG.from}`;
     if (hasVideo) media.play().catch(() => {}); // 자동재생이 막히면 재생 버튼을 누르면 됨
   }, 550);
-};
+}
 $('replayBtn').onclick = () => {
+  stopMic();
   const v = document.querySelector('#finalMedia'); if (v && v.pause) v.pause();
   Music.duck(false); if (!Music.useFile) Music.play(['jingle', 'wish']);
   show('s-intro');
