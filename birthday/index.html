@@ -151,6 +151,15 @@ p.sub { font-size: 16px; opacity: .85; line-height: 1.6; margin-bottom: 24px; wh
 #cakeHint { font-size: 14px; opacity: .8; margin-top: 8px; min-height: 20px; }
 .room-dark { background: radial-gradient(ellipse at 50% 55%, rgba(255,190,90,.18), transparent 60%); }
 
+/* ---------- 아이들 영상 ---------- */
+#moreBtn { display: none; animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { transform: scale(1.06); } }
+#kidsVideo {
+  display: block; margin: 8px auto 0; max-width: min(94vw, 420px);
+  max-height: calc(100dvh - 230px - var(--barH)); border-radius: 14px;
+  box-shadow: 0 10px 40px rgba(0,0,0,.6); background: #000;
+}
+
 /* ---------- 유튜브 음악 막대 ---------- */
 #ytBar {
   position: fixed; left: 0; right: 0; bottom: 0; height: 128px; z-index: 35;
@@ -233,6 +242,13 @@ body.has-yt #ytBar { transform: none; }
   <p id="cakeHint">촛불을 손가락으로 톡 눌러도 꺼져요</p>
 </section>
 
+<!-- 아이들 영상 (진짜 마지막) -->
+<section id="s-kids" class="screen">
+  <h2>💝 귀염둥이들이 보낸 영상</h2>
+  <video id="kidsVideo" controls playsinline></video>
+  <div class="row"><button class="btn ghost" id="replayBtn2">처음부터 다시 하기</button></div>
+</section>
+
 <!-- 최종 -->
 <section id="s-final" class="screen">
   <div id="giftWrap">
@@ -244,6 +260,7 @@ body.has-yt #ytBar { transform: none; }
     <h1 id="finalTitle"></h1>
     <div id="finalMediaBox"></div>
     <p id="finalMsg"></p>
+    <div class="row"><button class="btn" id="moreBtn">💝 하나 더 있어요!</button></div>
     <div class="row"><button class="btn ghost" id="replayBtn">처음부터 다시 하기</button></div>
   </div>
 </section>
@@ -286,6 +303,8 @@ const CONFIG = {
   finalVideoSound: false,             // 영상에 소리가 있으면 true (배경음악이 꺼지고 영상 소리가 나요)
                                       // false면 영상은 소리 없이 반복되고 생일 축하 노래가 흘러요
   finalPhoto: "photos/final.jpg",
+  // 최종 장면 다음 "하나 더 있어요!" 버튼으로 나오는 영상 (소리 포함). 비우면 버튼이 안 나와요.
+  kidsVideo: "photos/kids.mp4",
   finalMsg: "생일 축하해, 사랑해 ❤️\n올해도, 내년에도, 앞으로도 쭉 함께하자.",
 
   // 배경음악: 이 파일이 있으면 그 곡을 반복 재생,
@@ -992,8 +1011,26 @@ async function openFinal() {
     $('finalTitle').textContent = `🎂 ${CONFIG.name}, 생일 축하해!`;
     $('finalMsg').textContent = `${CONFIG.finalMsg}\n\n— ${CONFIG.from}`;
     if (hasVideo) media.play().catch(() => {}); // 자동재생이 막히면 재생 버튼을 누르면 됨
+    $('moreBtn').style.display = 'none';
+    if (CONFIG.kidsVideo) setTimeout(() => { $('moreBtn').style.display = 'inline-block'; }, 3000);
   }, 550);
 }
+
+/* ---------- 아이들 영상 ---------- */
+$('moreBtn').onclick = () => {
+  const fv = document.querySelector('#finalMedia'); if (fv && fv.pause) fv.pause();
+  const v = $('kidsVideo');
+  if (!v.src) {
+    v.src = CONFIG.kidsVideo;
+    v.addEventListener('play', () => Music.duck(true));    // 아이들 목소리가 잘 들리게
+    v.addEventListener('pause', () => Music.duck(false));
+    v.addEventListener('ended', () => { Music.duck(false); confetti(3000); });
+  }
+  show('s-kids');
+  v.currentTime = 0;
+  v.play().catch(() => {});      // 버튼을 누른 순간이라 소리와 함께 재생돼요
+};
+$('replayBtn2').onclick = () => { $('kidsVideo').pause(); $('replayBtn').onclick(); };
 $('replayBtn').onclick = () => {
   stopMic();
   const v = document.querySelector('#finalMedia'); if (v && v.pause) v.pause();
