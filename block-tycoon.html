@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>블록 공장 타이쿤</title>
+<style>
+:root{--ink:#14202e;--panel:#1d2d40;--line:rgba(255,255,255,.16);--txt:#f3f6fa;--muted:#a8b6c6;--cash:#7ee07e;--warn:#ffcf5a;--bad:#ff7a6a}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0e1824;color:var(--txt);font-family:"Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;overflow:hidden;touch-action:none}
+#wrap{position:fixed;inset:0;display:flex;flex-direction:column}
+#hud{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);font-size:14px}
+#hud b{font-size:18px}
+.cash{color:var(--cash)}
+.stat{white-space:nowrap}
+#saveinfo{color:var(--muted);font-size:12px}
+#hud .sp{flex:1}
+button{font:inherit;font-size:13px;color:var(--txt);background:#2c425c;border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer}
+button:hover{background:#38557a}
+button.danger{background:#5a2a2a}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#toast{position:absolute;left:50%;top:14px;transform:translateX(-50%);background:rgba(10,16,24,.88);border:1px solid var(--line);padding:8px 14px;border-radius:8px;font-size:14px;pointer-events:none;opacity:0;transition:opacity .25s}
+#toast.on{opacity:1}
+#help{position:absolute;left:10px;bottom:10px;font-size:12px;color:var(--muted);background:rgba(10,16,24,.6);padding:6px 9px;border-radius:6px;pointer-events:none}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:10px;max-width:min(520px,92vw);padding:18px}
+dialog::backdrop{background:rgba(0,0,0,.55)}
+dialog h2{margin:0 0 8px;font-size:18px}
+dialog p{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.5}
+textarea{width:100%;height:110px;font:12px ui-monospace,Consolas,monospace;background:#0e1824;color:var(--txt);border:1px solid var(--line);border-radius:6px;padding:8px;resize:vertical;word-break:break-all}
+.row{display:flex;gap:8px;justify-content:flex-end;margin-top:10px;flex-wrap:wrap}
+#codeMsg{font-size:13px;min-height:1.2em;margin-top:6px}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hud">
+    <span class="stat">돈 <b class="cash" id="cash">$0</b></span>
+    <span class="stat">초당 수입 <b id="ips">$0</b></span>
+    <span class="stat">금고 <b id="bank">$0</b></span>
+    <span class="stat">환생 <b id="rb">0</b> (x<span id="rbm">1</span>)</span>
+    <span class="sp"></span>
+    <span id="saveinfo">저장 전</span>
+    <button id="btnSave">저장</button>
+    <button id="btnCode">저장 코드</button>
+    <button id="btnReset" class="danger">처음부터</button>
+  </div>
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="toast"></div>
+    <div id="help">이동: 방향키·WASD 또는 화면 터치 · 초록 버튼을 밟으면 구매 · 노란 발판을 밟으면 금고의 돈을 받음</div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <h2>저장 코드</h2>
+  <p>게임은 이 브라우저에 자동 저장됩니다. 다른 기기나 브라우저로 옮기려면 아래 코드를 복사해 두었다가, 거기서 붙여 넣고 <b>불러오기</b>를 누르세요.</p>
+  <textarea id="codeBox" spellcheck="false"></textarea>
+  <div id="codeMsg"></div>
+  <div class="row">
+    <button id="btnCopy">복사</button>
+    <button id="btnLoad">불러오기</button>
+    <button id="btnClose">닫기</button>
+  </div>
+</dialog>
+
+<script>
+(() => {
+'use strict';
+const W = 960, H = 600;
+const SAVE_KEY = 'block-tycoon-save-v1';
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const $ = id => document.getElementById(id);
+
+// ---------- 상점 데이터 ----------
+// type: dropper(드로퍼) / speed(컨베이어 속도) / upgrader(값 배수) / deco(장식)
+const ITEMS = [
+  { id:'d1', name:'첫 드로퍼', cost:0,      req:null,  type:'dropper', x:160, value:5,   color:'#9aa6b2' },
+  { id:'d2', name:'드로퍼 2',  cost:40,     req:'d1',  type:'dropper', x:260, value:10,  color:'#c58a4a' },
+  { id:'cv1',name:'빠른 컨베이어', cost:120, req:'d2',  type:'speed' },
+  { id:'d3', name:'드로퍼 3',  cost:200,    req:'cv1', type:'dropper', x:360, value:20,  color:'#5a9bd8' },
+  { id:'wl', name:'울타리',    cost:300,    req:'d2',  type:'deco' },
+  { id:'u1', name:'세척기 x2', cost:450,    req:'d3',  type:'upgrader', x:430, mul:2, color:'#4fd1c5' },
+  { id:'d4', name:'드로퍼 4',  cost:900,    req:'u1',  type:'dropper', x:460, value:45,  color:'#8fd16a' },
+  { id:'lp', name:'가로등',    cost:1500,   req:'wl',  type:'deco' },
+  { id:'d5', name:'드로퍼 5',  cost:2000,   req:'d4',  type:'dropper', x:560, value:90,  color:'#e26ad0' },
+  { id:'u2', name:'제련기 x2', cost:4500,   req:'d5',  type:'upgrader', x:600, mul:2, color:'#ff9f43' },
+  { id:'d6', name:'메가 드로퍼', cost:9000, req:'u2',  type:'dropper', x:660, value:250, color:'#ff5d5d', big:true },
+  { id:'tw', name:'감시탑',    cost:12000,  req:'lp',  type:'deco' },
+  { id:'u3', name:'보석 가공기 x2', cost:25000, req:'d6', type:'upgrader', x:720, mul:2, color:'#b07cff' },
+  { id:'d7', name:'황금 드로퍼', cost:50000, req:'u3', type:'dropper', x:210, value:800, color:'#ffd34d', big:true, row2:true },
+  { id:'rb', name:'환생', cost:120000, req:'d7', type:'rebirth' }
+];
+const BY_ID = Object.fromEntries(ITEMS.map(i => [i.id, i]));
+// 버튼 발판 위치 (환생은 따로)
+const PAD_SLOTS = [[100,430],[210,430],[320,430],[430,430],[540,430],[650,430],[100,510],[210,510],[320,510],[430,510],[540,510],[650,510]];
+const REBIRTH_PAD = { x:800, y:510 };
+const COLLECTOR = { x:870, y:360, w:70, h:50 };
+const BELT = { x1:110, x2:790, y:250, h:36 };
+const FURNACE = { x:790, y:220, w:80, h:90 };
+const SPAWN = { x:480, y:340 };
+const DROP_EVERY = 1.5;
+
+// ---------- 상태 ----------
+let S = newState();
+function newState(){ return { v:1, cash:0, bank:0, owned:[], rebirths:0, total:0, t:Date.now() }; }
+const owns = id => S.owned.includes(id);
+const rbMul = () => 1 + 0.5 * S.rebirths;
+const beltSpeed = () => owns('cv1') ? 120 : 65;
+
+function incomePerSec(){
+  let sum = 0;
+  for (const d of ITEMS) if (d.type === 'dropper' && owns(d.id)) {
+    let v = d.value;
+    // 드로퍼보다 오른쪽(뒤쪽)에 있는 가공기만 지나감
+    for (const u of ITEMS) if (u.type === 'upgrader' && owns(u.id) && u.x > d.x) v *= u.mul;
+    sum += v / DROP_EVERY;
+  }
+  return sum * rbMul();
+}
+
+// ---------- 저장 ----------
+let lastSaved = 0;
+function save(manual){
+  S.t = Date.now();
+  try {
+    localStorage.setItem(SAVE_KEY, JSON.stringify(S));
+    lastSaved = S.t;
+    $('saveinfo').textContent = '저장됨 ' + new Date(S.t).toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    if (manual) toast('저장했어요!');
+  } catch (e) {
+    $('saveinfo').textContent = '저장 실패 (브라우저가 막음)';
+    if (manual) toast('이 브라우저에서는 저장이 막혀 있어요. 저장 코드를 써 주세요.');
+  }
+}
+function validState(o){
+  if (!o || typeof o !== 'object') return null;
+  const num = v => (typeof v === 'number' && isFinite(v) && v >= 0) ? v : 0;
+  const owned = Array.isArray(o.owned) ? o.owned.filter(id => BY_ID[id] && BY_ID[id].type !== 'rebirth') : [];
+  return { v:1, cash:num(o.cash), bank:num(o.bank), owned:[...new Set(owned)], rebirths:Math.floor(num(o.rebirths)), total:num(o.total), t:num(o.t) || Date.now() };
+}
+function load(){
+  let raw = null;
+  try { raw = localStorage.getItem(SAVE_KEY); } catch (e) {}
+  if (!raw) return false;
+  try { const st = validState(JSON.parse(raw)); if (!st) return false; S = st; return true; }
+  catch (e) { return false; }
+}
+// 꺼져 있던 동안의 수입 (최대 2시간, 절반만)
+function offlineEarnings(){
+  const away = Math.min((Date.now() - S.t) / 1000, 7200);
+  if (away < 30) return;
+  const got = Math.floor(incomePerSec() * away * 0.5);
+  if (got > 0) { S.bank += got; S.total += got; toast(`자리 비운 동안 금고에 ${fmt(got)} 쌓였어요!`, 4000); }
+}
+
+// 저장 코드: BT1.<base64 JSON>.<체크섬>
+function checksum(str){ let h = 7; for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) >>> 0; return (h % 65536).toString(16).padStart(4, '0'); }
+function makeCode(){
+  const body = btoa(unescape(encodeURIComponent(JSON.stringify({ c:Math.floor(S.cash), b:Math.floor(S.bank), o:S.owned, r:S.rebirths, tt:Math.floor(S.total) }))));
+  return 'BT1.' + body + '.' + checksum(body);
+}
+function readCode(code){
+  const parts = code.trim().replace(/\s+/g, '').split('.');
+  if (parts.length !== 3 || parts[0] !== 'BT1') throw new Error('코드 모양이 달라요.');
+  if (checksum(parts[1]) !== parts[2]) throw new Error('코드가 잘렸거나 바뀌었어요.');
+  const o = JSON.parse(decodeURIComponent(escape(atob(parts[1]))));
+  const st = validState({ cash:o.c, bank:o.b, owned:o.o, rebirths:o.r, total:o.tt, t:Date.now() });
+  if (!st) throw new Error('코드를 읽을 수 없어요.');
+  return st;
+}
+
+// ---------- 게임 오브젝트 ----------
+const player = { x:SPAWN.x, y:SPAWN.y, r:14, tx:null, ty:null, face:1 };
+let drops = [], timers = {}, sparks = [], onPad = null, onCollector = false;
+const keys = {};
+
+function visiblePads(){
+  const list = ITEMS.filter(it => it.type !== 'rebirth' && !owns(it.id) && (!it.req || owns(it.req)));
+  const pads = list.slice(0, PAD_SLOTS.length).map((it, i) => ({ it, x:PAD_SLOTS[i][0], y:PAD_SLOTS[i][1] }));
+  if (owns('d7')) pads.push({ it:BY_ID.rb, x:REBIRTH_PAD.x, y:REBIRTH_PAD.y });
+  return pads;
+}
+
+function buy(it){
+  if (S.cash < it.cost) return false;
+  S.cash -= it.cost;
+  if (it.type === 'rebirth') {
+    S.rebirths++; S.cash = 0; S.bank = 0; S.owned = []; drops = []; timers = {};
+    toast(`환생 완료! 이제 수입이 x${rbMul()} 입니다.`, 3500);
+    burst(REBIRTH_PAD.x, REBIRTH_PAD.y, '#ffd34d', 40);
+  } else {
+    S.owned.push(it.id);
+    toast(`${it.name} 구매!`);
+    burst(player.x, player.y, '#7ee07e', 18);
+  }
+  save();
+  return true;
+}
+
+function burst(x, y, color, n){
+  for (let i = 0; i < n; i++) { const a = Math.random() * Math.PI * 2, s = 60 + Math.random() * 140; sparks.push({ x, y, vx:Math.cos(a) * s, vy:Math.sin(a) * s, life:.6 + Math.random() * .4, color }); }
+}
+
+let toastTimer = 0;
+function toast(msg, ms){ const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms || 1800); }
+
+function fmt(n){
+  n = Math.floor(n);
+  if (n >= 1e9) return '$' + (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return '$' + (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e4) return '$' + (n / 1e3).toFixed(1) + 'K';
+  return '$' + n.toLocaleString('ko-KR');
+}
+
+// ---------- 업데이트 ----------
+function update(dt){
+  // 이동
+  let mx = 0, my = 0;
+  if (keys.ArrowLeft || keys.KeyA) mx--; if (keys.ArrowRight || keys.KeyD) mx++;
+  if (keys.ArrowUp || keys.KeyW) my--; if (keys.ArrowDown || keys.KeyS) my++;
+  if (mx || my) { player.tx = null; }
+  else if (player.tx != null) {
+    const dx = player.tx - player.x, dy = player.ty - player.y, d = Math.hypot(dx, dy);
+    if (d < 4) player.tx = null; else { mx = dx / d; my = dy / d; }
+  }
+  const len = Math.hypot(mx, my) || 1, sp = 230;
+  player.x += mx / len * sp * dt; player.y += my / len * sp * dt;
+  if (mx) player.face = Math.sign(mx);
+  // 벽: 플롯 안, 컨베이어/드로퍼 줄 위로는 못 감
+  player.x = Math.max(60, Math.min(W - 40, player.x));
+  player.y = Math.max(BELT.y + BELT.h / 2 + 30, Math.min(H - 30, player.y));
+
+  // 드로퍼
+  for (const it of ITEMS) if (it.type === 'dropper' && owns(it.id)) {
+    timers[it.id] = (timers[it.id] || 0) + dt;
+    if (timers[it.id] >= DROP_EVERY) {
+      timers[it.id] -= DROP_EVERY;
+      const dy0 = it.row2 ? 110 : 160;
+      drops.push({ x:it.x, y:dy0 + 20, vy:0, onBelt:false, value:it.value, color:it.color, size:it.big ? 14 : 10, ups:{} });
+    }
+  }
+  // 블록 이동
+  const spd = beltSpeed();
+  for (const d of drops) {
+    if (!d.onBelt) { d.vy += 900 * dt; d.y += d.vy * dt; if (d.y >= BELT.y) { d.y = BELT.y; d.onBelt = true; } }
+    else {
+      d.x += spd * dt;
+      for (const it of ITEMS) if (it.type === 'upgrader' && owns(it.id) && !d.ups[it.id] && d.x >= it.x) { d.ups[it.id] = 1; d.value *= it.mul; d.glow = .3; }
+    }
+    if (d.glow) d.glow = Math.max(0, d.glow - dt);
+    if (d.x >= FURNACE.x + 20) { d.done = true; const v = d.value * rbMul(); S.bank += v; S.total += v; }
+  }
+  drops = drops.filter(d => !d.done);
+
+  // 버튼 밟기
+  let here = null;
+  for (const p of visiblePads()) if (Math.abs(player.x - p.x) < 38 && Math.abs(player.y - p.y) < 28) here = p;
+  if (here && (!onPad || onPad.it.id !== here.it.id)) {
+    if (!buy(here.it)) toast(`돈이 부족해요 — ${fmt(here.it.cost)} 필요`);
+  }
+  onPad = here;
+  // 수금 발판
+  const inCol = Math.abs(player.x - COLLECTOR.x) < COLLECTOR.w / 2 + 8 && Math.abs(player.y - COLLECTOR.y) < COLLECTOR.h / 2 + 8;
+  if (inCol && S.bank >= 1) { const got = Math.floor(S.bank); S.cash += got; S.bank -= got; if (!onCollector || got > 0) burst(COLLECTOR.x, COLLECTOR.y, '#ffd34d', Math.min(20, 4 + got / 50 | 0)); }
+  onCollector = inCol;
+
+  for (const s of sparks) { s.x += s.vx * dt; s.y += s.vy * dt; s.vx *= .92; s.vy *= .92; s.life -= dt; }
+  sparks = sparks.filter(s => s.life > 0);
+
+  // 자동 저장 5초마다
+  if (Date.now() - lastSaved > 5000) save();
+}
+
+// ---------- 그리기 ----------
+function block(x, y, w, h, top, depth, side){
+  ctx.fillStyle = side || shade(top, -0.35); ctx.fillRect(x, y + h, w, depth);
+  ctx.fillStyle = top; ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = 1; ctx.strokeRect(x + .5, y + .5, w - 1, h + depth - 1);
+}
+function shade(hex, k){
+  const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = c => Math.max(0, Math.min(255, Math.round(k < 0 ? c * (1 + k) : c + (255 - c) * k)));
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+function text(s, x, y, size, color, align){ ctx.font = `bold ${size}px "Apple SD Gothic Neo","Malgun Gothic",sans-serif`; ctx.textAlign = align || 'center'; ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fillText(s, x + 1, y + 1); ctx.fillStyle = color; ctx.fillText(s, x, y); }
+
+function draw(time){
+  // 잔디
+  ctx.fillStyle = '#4c9a4a'; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = '#448f43';
+  for (let x = 0; x < W; x += 40) for (let y = 0; y < H; y += 40) if ((x / 40 + y / 40) % 2) ctx.fillRect(x, y, 40, 40);
+  // 바닥판
+  block(40, 60, W - 80, H - 90, '#b9c2cc', 8);
+  ctx.fillStyle = 'rgba(0,0,0,.05)';
+  for (let x = 40; x < W - 40; x += 40) ctx.fillRect(x, 60, 1, H - 90);
+  for (let y = 60; y < H - 30; y += 40) ctx.fillRect(40, y, W - 80, 1);
+
+  // 장식: 울타리
+  if (owns('wl')) {
+    for (let x = 40; x < W - 40; x += 30) { block(x, 52, 26, 10, '#8a5a32', 6); block(x, H - 38, 26, 10, '#8a5a32', 6); }
+    for (let y = 70; y < H - 40; y += 30) { block(34, y, 10, 24, '#8a5a32', 4); block(W - 44, y, 10, 24, '#8a5a32', 4); }
+  }
+  // 가로등
+  if (owns('lp')) for (const [lx, ly] of [[70, 340], [W - 70, 450], [770, 560]]) {
+    ctx.fillStyle = 'rgba(255,230,140,.18)'; ctx.beginPath(); ctx.arc(lx, ly, 46, 0, 7); ctx.fill();
+    block(lx - 4, ly - 30, 8, 30, '#555e68', 3); block(lx - 9, ly - 40, 18, 10, '#ffe27a', 4);
+  }
+  // 감시탑
+  if (owns('tw')) { for (let i = 0; i < 5; i++) block(860, 230 - i * 22 + 40, 60, 20, i % 2 ? '#6c7a89' : '#7f8e9e', 4); block(852, 128, 76, 14, '#c0392b', 6); text('본부', 890, 124, 13, '#fff'); }
+
+  // 컨베이어
+  block(BELT.x1, BELT.y - BELT.h / 2, BELT.x2 - BELT.x1, BELT.h, '#2f3640', 8);
+  const off = (time / 1000 * beltSpeed()) % 24;
+  ctx.fillStyle = '#4a5562';
+  for (let x = BELT.x1 + off; x < BELT.x2; x += 24) ctx.fillRect(x, BELT.y - BELT.h / 2 + 4, 10, BELT.h - 8);
+  // 화로
+  block(FURNACE.x, FURNACE.y, FURNACE.w, FURNACE.h, '#5b3b2a', 10);
+  const fl = 0.6 + 0.4 * Math.sin(time / 120);
+  ctx.fillStyle = `rgba(255,${120 + 60 * fl | 0},40,.95)`; ctx.fillRect(FURNACE.x + 12, FURNACE.y + 26, FURNACE.w - 24, 38);
+  text('판매', FURNACE.x + FURNACE.w / 2, FURNACE.y + 18, 13, '#ffd9a8');
+
+  // 가공기 (컨베이어 위 문)
+  for (const it of ITEMS) if (it.type === 'upgrader' && owns(it.id)) {
+    block(it.x - 16, BELT.y - 34, 8, 52, '#596775', 4); block(it.x + 8, BELT.y - 34, 8, 52, '#596775', 4);
+    block(it.x - 18, BELT.y - 44, 36, 12, it.color, 5);
+    ctx.fillStyle = it.color + '55'; ctx.fillRect(it.x - 8, BELT.y - 20, 16, 38);
+    text('x' + it.mul, it.x, BELT.y - 48, 12, '#fff');
+  }
+  // 드로퍼
+  for (const it of ITEMS) if (it.type === 'dropper' && owns(it.id)) {
+    const y0 = it.row2 ? 90 : 140, s = it.big ? 56 : 44;
+    block(it.x - s / 2, y0 - s / 2 + 10, s, s - 10, it.color, 10);
+    ctx.fillStyle = '#20262d'; ctx.fillRect(it.x - 8, y0 + s / 2 - 4, 16, 8);
+    text(fmt(it.value), it.x, y0 - s / 2 + 6, 12, '#fff');
+    if (it.row2) { ctx.fillStyle = '#596775'; ctx.fillRect(it.x - 3, y0 + s / 2 + 4, 6, BELT.y - y0 - s / 2 - 22); }
+  }
+  // 떨어지는 블록
+  for (const d of drops) {
+    block(d.x - d.size / 2, d.y - d.size, d.size, d.size, d.color, 4);
+    if (d.glow) { ctx.fillStyle = `rgba(255,255,255,${d.glow * 2})`; ctx.fillRect(d.x - d.size / 2 - 2, d.y - d.size - 2, d.size + 4, d.size + 4); }
+  }
+
+  // 수금 발판
+  const pulse = S.bank >= 1 ? 0.5 + 0.5 * Math.sin(time / 200) : 0;
+  block(COLLECTOR.x - COLLECTOR.w / 2, COLLECTOR.y - COLLECTOR.h / 2, COLLECTOR.w, COLLECTOR.h, shade('#e0b43a', pulse * .3), 6);
+  text('수금', COLLECTOR.x, COLLECTOR.y + 5, 15, '#3b2a00');
+  text(fmt(S.bank), COLLECTOR.x, COLLECTOR.y - 34, 14, '#ffe27a');
+
+  // 버튼 발판
+  for (const p of visiblePads()) {
+    const can = S.cash >= p.it.cost, rb = p.it.type === 'rebirth';
+    const col = rb ? (can ? '#ffcf3f' : '#8a7a3a') : (can ? '#3fbf5a' : '#b9483d');
+    const bob = can ? Math.sin(time / 250 + p.x) * 1.5 : 0;
+    block(p.x - 44, p.y - 18 + bob, 88, 30, col, 7);
+    text(p.it.name, p.x, p.y - 26 + bob, 12, '#fff');
+    text(p.it.cost === 0 ? '무료' : fmt(p.it.cost), p.x, p.y + 2 + bob, 13, rb ? '#3b2a00' : '#fff');
+  }
+
+  // 캐릭터 (블록 인형)
+  const px = player.x, py = player.y, walk = (player.tx != null || keys.ArrowLeft || keys.ArrowRight || keys.ArrowUp || keys.ArrowDown || keys.KeyA || keys.KeyD || keys.KeyW || keys.KeyS) ? Math.sin(time / 90) * 3 : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(px, py + 14, 16, 6, 0, 0, 7); ctx.fill();
+  block(px - 11, py - 2 + walk, 9, 14, '#2e7d32', 2); block(px + 2, py - 2 - walk, 9, 14, '#2e7d32', 2);
+  block(px - 13, py - 22, 26, 20, '#1f6fd1', 3);
+  block(px - 10, py - 40, 20, 18, '#f5cd3a', 3);
+  ctx.fillStyle = '#222'; ctx.fillRect(px - 5 + player.face * 2, py - 34, 3, 3); ctx.fillRect(px + 3 + player.face * 2, py - 34, 3, 3);
+  ctx.fillRect(px - 3 + player.face * 2, py - 28, 7, 2);
+
+  for (const s of sparks) { ctx.globalAlpha = Math.max(0, s.life); ctx.fillStyle = s.color; ctx.fillRect(s.x - 3, s.y - 3, 6, 6); }
+  ctx.globalAlpha = 1;
+
+  if (!S.owned.length && !S.rebirths) text('초록 버튼 "첫 드로퍼"를 밟아서 공장을 시작하세요!', W / 2, 330, 16, '#fff');
+}
+
+// ---------- 화면 크기 ----------
+let scale = 1, ox = 0, oy = 0;
+function resize(){
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  scale = Math.min(r.width / W, r.height / H); ox = (r.width - W * scale) / 2; oy = (r.height - H * scale) / 2;
+  ctx.setTransform(dpr * scale, 0, 0, dpr * scale, dpr * ox, dpr * oy);
+}
+window.addEventListener('resize', resize);
+
+// ---------- 입력 ----------
+addEventListener('keydown', e => { if (e.target.tagName === 'TEXTAREA') return; keys[e.code] = true; if (e.code.startsWith('Arrow')) e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.code] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+cv.addEventListener('pointerdown', e => {
+  const r = cv.getBoundingClientRect();
+  player.tx = (e.clientX - r.left - ox) / scale; player.ty = (e.clientY - r.top - oy) / scale;
+});
+
+$('btnSave').onclick = () => save(true);
+$('btnReset').onclick = () => {
+  if (!confirm('정말 처음부터 할까요? 저장된 진행 상황이 지워집니다.')) return;
+  S = newState(); drops = []; timers = {}; player.x = SPAWN.x; player.y = SPAWN.y; save(); toast('새로 시작합니다.');
+};
+const dlg = $('dlg');
+$('btnCode').onclick = () => { save(); $('codeBox').value = makeCode(); $('codeMsg').textContent = ''; dlg.showModal(); $('codeBox').select(); };
+$('btnClose').onclick = () => dlg.close();
+$('btnCopy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('codeBox').value); $('codeMsg').textContent = '복사했어요. 메모장 같은 곳에 붙여 넣어 두세요.'; }
+  catch (e) { $('codeBox').select(); document.execCommand('copy'); $('codeMsg').textContent = '복사했어요.'; }
+};
+$('btnLoad').onclick = () => {
+  try {
+    const st = readCode($('codeBox').value);
+    if (!confirm('지금 진행 상황을 이 코드의 내용으로 바꿀까요?')) return;
+    S = st; drops = []; timers = {}; save(); dlg.close(); toast('저장 코드를 불러왔어요!');
+  } catch (e) { $('codeMsg').style.color = 'var(--bad)'; $('codeMsg').textContent = '불러오기 실패: ' + e.message; setTimeout(() => $('codeMsg').style.color = '', 2500); }
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('pagehide', () => save());
+
+// ---------- 시작 ----------
+if (load()) { offlineEarnings(); $('saveinfo').textContent = '불러옴'; }
+resize();
+let last = performance.now();
+function loop(now){
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(now);
+  $('cash').textContent = fmt(S.cash); $('ips').textContent = fmt(incomePerSec()); $('bank').textContent = fmt(S.bank);
+  $('rb').textContent = S.rebirths; $('rbm').textContent = rbMul();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+// 테스트용 훅
+window.__tycoon = { get S(){ return S; }, set S(v){ S = v; }, makeCode, readCode, save, load, player };
+})();
+</script>
+</body>
+</html>
