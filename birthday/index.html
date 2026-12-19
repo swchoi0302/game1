@@ -129,6 +129,7 @@ p.sub { font-size: 16px; opacity: .85; line-height: 1.6; margin-bottom: 24px; wh
   border-radius: 16px; background: linear-gradient(#16304d, #0f2238 70%, #e9f1f7 70.5%, #ffffff);
   box-shadow: inset 0 0 0 2px rgba(255,255,255,.15);
 }
+.big-amount { font-size: clamp(34px, 10vw, 48px); font-weight: 800; color: #ffd27a; margin: 4px 0 12px; text-shadow: 0 2px 14px rgba(255,200,90,.5); }
 .big-emoji { font-size: 96px; margin: 10px 0 14px; animation: bob 2s ease-in-out infinite; }
 /* ---------- 케이크 촛불 끄기 ---------- */
 #cakeSvg { width: min(92vw, 420px); max-height: calc(100dvh - 300px - var(--barH)); overflow: visible; }
@@ -206,22 +207,23 @@ body.has-yt #ytBar { transform: none; }
   <h2 id="clearTitle"></h2>
   <img class="reveal-photo" id="clearPhoto" alt="">
   <div class="big-emoji" id="clearEmoji" style="display:none">🎅</div>
+  <div class="big-amount" id="clearBig" style="display:none"></div>
   <p class="sub" id="clearMsg"></p>
   <button class="btn" id="clearBtn">다음 ▶</button>
 </section>
 
-<!-- 2단계: 산타 선물 받기 -->
+<!-- 3단계: 산타 용돈 받기 -->
 <section id="s-catch" class="screen">
-  <div class="stage-tag">STAGE 2 / 3</div>
-  <h2>산타 선물 받기</h2>
+  <div class="stage-tag">STAGE 3 / 3</div>
+  <h2>산타 용돈 받기</h2>
   <p class="status" id="catchStatus"></p>
   <canvas id="catchCanvas"></canvas>
   <p class="status" style="margin-top:10px">화면을 좌우로 밀어서 바구니를 움직여요</p>
 </section>
 
-<!-- 3단계: 사진 퍼즐 -->
+<!-- 2단계: 사진 퍼즐 -->
 <section id="s-puzzle" class="screen">
-  <div class="stage-tag">STAGE 3 / 3</div>
+  <div class="stage-tag">STAGE 2 / 3</div>
   <h2>사진 조각 맞추기</h2>
   <p class="status">두 조각을 차례로 누르면 자리가 바뀌어요</p>
   <div id="puzzle"></div>
@@ -289,14 +291,16 @@ const CONFIG = {
   stage1Photo: "photos/reveal1.jpg",
   stage1Msg: "우리가 함께한 순간들,\n하나하나 다 소중해.",
 
-  // 2단계 산타 선물 받기
-  catchGoal: 24,                      // 받아야 하는 선물 개수 (생일 24일!)
+  // 3단계 산타 용돈 받기
+  // 떨어지는 지폐: [금액, 장수] (총 24장 = 생일 24일!)
+  catchBills: [[10000, 15], [50000, 5], [-10000, 4]],
   stage2Photo: "",                    // 성공 후 보여줄 사진 (비워두면 산타 그림)
-  stage2Msg: "돈다발이랑 명품백 24개 다 받았다! 💰👜\n그런데 진짜 선물은\n당신이 내 옆에 있다는 거야.",
+  stage2Msg: "그런데 진짜 선물은\n당신이 내 옆에 있다는 거야 💕",
 
   // 2단계 퍼즐 사진 (정사각형으로 잘라서 넣으면 가장 예뻐요)
   puzzlePhoto: "photos/puzzle.jpg",
-  puzzleSize: 3,                      // 3 = 3x3(쉬움), 4 = 4x4(어려움)
+  puzzleSize: 3,
+  puzzleMsg: "다음은 산타 할아버지가\n용돈을 주신대요! 🎅💰",                      // 3 = 3x3(쉬움), 4 = 4x4(어려움)
 
   // 최종 영상 (mp4 추천). 영상이 없으면 finalPhoto가 대신 나옵니다.
   finalVideo: "photos/final.mp4",
@@ -656,13 +660,34 @@ async function stage1Clear() {
   confetti(2500);
   $('clearTitle').textContent = '🎉 1단계 성공!';
   $('clearPhoto').src = await resolveImage(CONFIG.stage1Photo, 6, '1단계 선물 사진');
-  $('clearPhoto').style.display = ''; $('clearEmoji').style.display = 'none';
+  $('clearPhoto').style.display = ''; $('clearEmoji').style.display = 'none'; $('clearBig').style.display = 'none';
   $('clearMsg').textContent = CONFIG.stage1Msg;
-  $('clearBtn').onclick = startCatch;
+  $('clearBtn').onclick = startPuzzle;
   show('s-clear');
 }
 
-/* ---------- 2단계: 산타 선물 받기 ---------- */
+/* ---------- 3단계: 산타 용돈 받기 ---------- */
+const won = n => (n < 0 ? '-' : '') + Math.abs(n).toLocaleString('ko-KR') + '원';
+const BILL = { // 지폐 모양 (실제 지폐가 아닌 장난감 느낌)
+  10000:  { label: '1만원',  bg: '#8fd19e', edge: '#2f7d4a', ink: '#1f5733', pop: '+1만원', popColor: '#9cf0b0' },
+  50000:  { label: '5만원',  bg: '#ffd36b', edge: '#b07d18', ink: '#7a4f00', pop: '+5만원', popColor: '#ffd27a' },
+  '-10000': { label: '-1만원', bg: '#ff8a8a', edge: '#a32121', ink: '#7a0f0f', pop: '-1만원', popColor: '#ff6b6b' },
+};
+function drawBill(ctx, x, y, amount, S, rot) {
+  const b = BILL[amount], big = amount === 50000 ? 1.12 : 1;
+  const w = 82 * S * big, h = 40 * S * big;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(rot);
+  ctx.fillStyle = b.bg; ctx.strokeStyle = b.edge; ctx.lineWidth = 2.5 * S;
+  ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, 5 * S); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = b.edge; ctx.globalAlpha = .45; ctx.lineWidth = 1 * S;
+  ctx.strokeRect(-w / 2 + 4 * S, -h / 2 + 4 * S, w - 8 * S, h - 8 * S); ctx.globalAlpha = 1;
+  ctx.fillStyle = b.edge; ctx.beginPath(); ctx.arc(-w / 2 + 14 * S, 0, 7 * S, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = b.ink; ctx.font = `bold ${17 * S * big}px sans-serif`;
+  ctx.fillText(b.label, 7 * S, 1 * S);
+  if (amount < 0) { ctx.font = `${16 * S}px serif`; ctx.fillText('😈', w / 2 - 2 * S, -h / 2 + 2 * S); }
+  ctx.restore();
+}
+
 const catchState = { running: false };
 function startCatch() {
   show('s-catch');
@@ -671,12 +696,16 @@ function startCatch() {
   const W = cv.clientWidth, H = cv.clientHeight;
   cv.width = W * dpr; cv.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const S = W / 400;                                   // 화면 크기에 맞춘 배율
+  // 떨어질 지폐 순서를 섞어서 준비
+  const queue = [];
+  CONFIG.catchBills.forEach(([amt, n]) => { for (let i = 0; i < n; i++) queue.push(amt); });
+  for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  const totalBills = queue.length;
   const st = Object.assign(catchState, {
-    running: true, W, H, S, items: [], pops: [], caught: 0,
+    running: true, W, H, S, items: [], pops: [], total: 0, caught: 0, dropped: 0, queue, flash: 0,
     santa: { x: W / 2, dir: 1 }, basket: W / 2, nextDrop: 0, last: performance.now(),
   });
-  const kinds = ['💵', '💰', '💸', '👜', '👛', '👜'];  // 돈다발 & 명품백
-  const status = () => $('catchStatus').textContent = `💰👜 ${st.caught} / ${CONFIG.catchGoal}`;
+  const status = () => $('catchStatus').textContent = `💰 ${won(st.total)}  ·  남은 지폐 ${totalBills - st.dropped}장`;
   status();
 
   const move = e => {
@@ -693,25 +722,27 @@ function startCatch() {
   function frame(now) {
     if (!st.running) return;
     const dt = Math.min(50, now - st.last) / 16.7; st.last = now;
-    const level = st.caught / CONFIG.catchGoal;
+    const level = st.dropped / totalBills;
 
-    // 산타 이동 & 선물 떨어뜨리기
+    // 산타 이동 & 지폐 떨어뜨리기
     st.santa.x += st.santa.dir * (1.8 + level) * S * dt;
     if (st.santa.x > W - 40 * S) st.santa.dir = -1;
     if (st.santa.x < 40 * S) st.santa.dir = 1;
-    if (now > st.nextDrop) {
-      st.items.push({ x: st.santa.x, y: 62 * S, v: (2.2 + level * 1.8) * S, e: kinds[Math.floor(Math.random() * kinds.length)], r: Math.random() * 6 });
-      st.nextDrop = now + 650 + Math.random() * 450 - level * 250;
-      if (Math.random() < 0.15) st.santa.dir *= -1;
+    if (st.queue.length && now > st.nextDrop) {
+      st.items.push({ x: st.santa.x, y: 62 * S, v: (2.2 + level * 1.8) * S, amt: st.queue.shift(), r: Math.random() * 6 });
+      st.dropped++; status();
+      st.nextDrop = now + 700 + Math.random() * 450 - level * 250;
+      if (Math.random() < 0.2) st.santa.dir *= -1;
     }
 
-    // 선물 낙하 & 받기
+    // 낙하 & 받기
     const by = H - 46 * S;
     for (const it of st.items) {
-      it.y += it.v * dt; it.r += 0.04 * dt;
-      if (!it.done && it.y > by - 18 * S && it.y < by + 14 * S && Math.abs(it.x - st.basket) < 38 * S) {
-        it.done = true; st.caught++; status();
-        st.pops.push({ x: it.x, y: by - 30 * S, t: 1 });
+      it.y += it.v * dt; it.r += 0.05 * dt;
+      if (!it.done && it.y > by - 22 * S && it.y < by + 14 * S && Math.abs(it.x - st.basket) < 44 * S) {
+        it.done = true; st.caught++; st.total += it.amt; status();
+        st.pops.push({ x: it.x, y: by - 34 * S, t: 1, amt: it.amt });
+        if (it.amt < 0) st.flash = 1;
       }
     }
     st.items = st.items.filter(it => !it.done && it.y < H + 30);
@@ -730,36 +761,51 @@ function startCatch() {
     if (st.santa.dir > 0) ctx.scale(-1, 1);       // 진행 방향 보기
     ctx.fillText('🦌', -44 * S, 0); ctx.fillText('🛷', 0, 4 * S); ctx.fillText('🎅', 4 * S, -12 * S);
     ctx.restore();
-    ctx.font = `${30 * S}px serif`;
-    for (const it of st.items) {
-      ctx.save(); ctx.translate(it.x, it.y); ctx.rotate(Math.sin(it.r) * 0.4); ctx.fillText(it.e, 0, 0); ctx.restore();
-    }
+    for (const it of st.items) drawBill(ctx, it.x, it.y, it.amt, S, Math.sin(it.r) * 0.35);
     ctx.font = `${54 * S}px serif`; ctx.fillText('🧺', st.basket, by);
-    ctx.font = `bold ${20 * S}px sans-serif`; ctx.fillStyle = '#ffd27a';
-    for (const p of st.pops) { ctx.globalAlpha = p.t; ctx.fillText('+1', p.x, p.y - (1 - p.t) * 40 * S); p.t -= 0.03 * dt; }
+    ctx.font = `bold ${22 * S}px sans-serif`;
+    for (const p of st.pops) {
+      const py = p.y - (1 - p.t) * 44 * S;
+      ctx.globalAlpha = Math.max(0, p.t); ctx.lineWidth = 4 * S; ctx.lineJoin = 'round'; ctx.strokeStyle = '#3a1d2b';
+      ctx.strokeText(BILL[p.amt].pop, p.x, py);
+      ctx.fillStyle = BILL[p.amt].popColor; ctx.fillText(BILL[p.amt].pop, p.x, py); p.t -= 0.025 * dt;
+    }
     ctx.globalAlpha = 1;
     st.pops = st.pops.filter(p => p.t > 0);
+    if (st.flash > 0) { // -1만원 받으면 빨갛게 번쩍
+      ctx.fillStyle = `rgba(255,60,60,${st.flash * 0.35})`; ctx.fillRect(0, 0, W, H); st.flash -= 0.05 * dt;
+    }
 
-    if (st.caught >= CONFIG.catchGoal) { st.running = false; setTimeout(stage2CatchClear, 500); return; }
+    if (!st.queue.length && !st.items.length && !st.pops.length) {
+      st.running = false; setTimeout(stage2CatchClear, 400); return;
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 }
 async function stage2CatchClear() {
   confetti(2500);
-  $('clearTitle').textContent = '🎉 2단계 성공!';
+  $('clearTitle').textContent = '🎉 3단계 끝! 산타가 준 용돈은...';
   if (CONFIG.stage2Photo) {
     $('clearPhoto').src = await resolveImage(CONFIG.stage2Photo, 5, '2단계 선물 사진');
     $('clearPhoto').style.display = ''; $('clearEmoji').style.display = 'none';
   } else {
-    $('clearPhoto').style.display = 'none'; $('clearEmoji').style.display = '';
+    $('clearPhoto').style.display = 'none'; $('clearEmoji').style.display = ''; $('clearEmoji').textContent = '💰';
   }
+  // 총금액 올라가는 연출
+  const big = $('clearBig'), total = catchState.total, t0 = performance.now();
+  big.style.display = '';
+  (function count(t) {
+    const k = Math.min(1, (t - t0) / 1500);
+    big.textContent = '총 ' + won(Math.round(total * (1 - Math.pow(1 - k, 3)) / 1000) * 1000);
+    if (k < 1) requestAnimationFrame(count); else big.textContent = '총 ' + won(total);
+  })(t0);
   $('clearMsg').textContent = CONFIG.stage2Msg;
-  $('clearBtn').onclick = startPuzzle;
+  $('clearBtn').onclick = startCake;
   show('s-clear');
 }
 
-/* ---------- 3단계: 사진 퍼즐 (두 조각 바꾸기) ---------- */
+/* ---------- 2단계: 사진 퍼즐 (두 조각 바꾸기) ---------- */
 let order = [], selected = null, puzzleSrc = '';
 async function startPuzzle() {
   show('s-puzzle');
@@ -813,9 +859,14 @@ $('hintBtn').onclick = () => {
 $('peekBtn').onclick = () => $('peek').style.display = 'flex';
 $('peek').onclick = () => $('peek').style.display = 'none';
 
-function stage2Clear() { // 퍼즐을 다 풀면 케이크 등장
+function stage2Clear() { // 퍼즐을 다 풀면 → 성공 화면 → 산타 용돈 받기
   confetti(2500);
-  startCake();
+  $('clearTitle').textContent = '🎉 2단계 성공!';
+  $('clearPhoto').src = puzzleSrc;
+  $('clearPhoto').style.display = ''; $('clearEmoji').style.display = 'none'; $('clearBig').style.display = 'none';
+  $('clearMsg').textContent = CONFIG.puzzleMsg;
+  $('clearBtn').onclick = startCatch;
+  show('s-clear');
 }
 
 /* ---------- 케이크 촛불 끄기 ---------- */
