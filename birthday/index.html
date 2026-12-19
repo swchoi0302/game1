@@ -225,7 +225,7 @@ const CONFIG = {
   // 2단계 산타 선물 받기
   catchGoal: 24,                      // 받아야 하는 선물 개수 (생일 24일!)
   stage2Photo: "",                    // 성공 후 보여줄 사진 (비워두면 산타 그림)
-  stage2Msg: "선물 24개 다 받았다! 🎁\n그런데 진짜 선물은\n당신이 내 옆에 있다는 거야.",
+  stage2Msg: "돈다발이랑 명품백 24개 다 받았다! 💰👜\n그런데 진짜 선물은\n당신이 내 옆에 있다는 거야.",
 
   // 2단계 퍼즐 사진 (정사각형으로 잘라서 넣으면 가장 예뻐요)
   puzzlePhoto: "photos/puzzle.jpg",
@@ -521,8 +521,8 @@ function startCatch() {
     running: true, W, H, S, items: [], pops: [], caught: 0,
     santa: { x: W / 2, dir: 1 }, basket: W / 2, nextDrop: 0, last: performance.now(),
   });
-  const kinds = ['🎁', '🎁', '🎁', '❤️', '🍰', '⭐', '🧸'];
-  const status = () => $('catchStatus').textContent = `🎁 ${st.caught} / ${CONFIG.catchGoal}`;
+  const kinds = ['💵', '💰', '💸', '👜', '👛', '👜'];  // 돈다발 & 명품백
+  const status = () => $('catchStatus').textContent = `💰👜 ${st.caught} / ${CONFIG.catchGoal}`;
   status();
 
   const move = e => {
